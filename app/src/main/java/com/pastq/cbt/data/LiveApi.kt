@@ -187,6 +187,49 @@ data class DraftItem(
     val had_options: Boolean = false,
     val confident: Boolean = false,
     val subject: String = "",
+    /** Fifth option, question-bank id and picture: only set when an existing test is edited and saved back. */
+    val e: String = "",
+    val qid: String? = null,
+    val image: String = "",
+)
+
+/** One question of a saved test, as returned for editing. */
+@Serializable
+data class EditItem(
+    val qid: String? = null,
+    val subject: String = "",
+    val question: String = "",
+    val section: String = "",
+    val a: String = "",
+    val b: String = "",
+    val c: String = "",
+    val d: String = "",
+    val e: String = "",
+    val answer: String = "",
+    val explanation: String = "",
+    val image: String = "",
+)
+
+/** A saved test with its questions and settings, for the edit screen. [editable] is false once the test has started. */
+@Serializable
+data class SessionDetail(
+    val id: String = "",
+    val code: String = "",
+    val title: String = "",
+    val minutes: Int = 40,
+    val status: String = "",
+    val editable: Boolean = false,
+    val announce: Boolean = true,
+    val timer_mode: String = "shared",
+    val join_window_min: Int = 10,
+    val score_visibility: String = "after_end",
+    val auto_end: Boolean = false,
+    val auto_approve_late: Boolean = false,
+    val strict_leave: Boolean = false,
+    val strict_return: Boolean = false,
+    val open_window_min: Int? = null,
+    val scheduled_start_at: String? = null,
+    val items: List<EditItem> = emptyList(),
 )
 
 @Serializable
@@ -365,6 +408,8 @@ object LiveManager {
     /** Sets or changes the start time of a test that has not started ([startAt] is ISO UTC), or clears it when null. */
     suspend fun adminSchedule(id: String, startAt: String?): JsonObject =
         request("admin_schedule", true) { put("id", id); if (startAt != null) put("start_at", startAt) }
+    /** Reads a test with its questions and settings so it can be edited. */
+    suspend fun adminGet(id: String): SessionDetail = request("admin_get", true) { put("id", id) }
     suspend fun adminDelete(id: String): JsonObject = request("admin_delete", true) { put("id", id) }
     suspend fun adminResults(id: String): AdminResults = request("admin_results", true) { put("id", id) }
     suspend fun adminRequests(id: String): AdminRequests = request("admin_requests", true) { put("id", id) }
@@ -398,7 +443,10 @@ object LiveManager {
         strictReturn: Boolean = false,
         /** Open-window test (1 to 2880 minutes = 2 days): no admin Start; each player starts themselves and gets [minutes]. 0 = normal test. */
         openWindowMin: Int = 0,
-    ): CreatedSession = request("admin_create", true) {
+        /** Set to save changes to an existing test that has not started, instead of creating a new one. */
+        editId: String? = null,
+    ): CreatedSession = request(if (editId != null) "admin_update" else "admin_create", true) {
+        if (editId != null) put("id", editId)
         put("title", title)
         put("code", code)
         put("auto_end", autoEnd)
@@ -419,7 +467,9 @@ object LiveManager {
             buildJsonObject {
                 put("subject", m.subject.ifBlank { "Custom" })
                 put("question", m.question); put("section", m.section)
-                put("a", m.a); put("b", m.b); put("c", m.c); put("d", m.d)
+                put("a", m.a); put("b", m.b); put("c", m.c); put("d", m.d); put("e", m.e)
+                if (m.qid != null) put("qid", m.qid)
+                put("image", m.image)
                 put("answer", answers[i].toString()); put("explanation", m.explanation)
             }
         }))

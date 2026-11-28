@@ -64,6 +64,14 @@ they like while it is open, and each gets the test time (1 to 120 minutes) from 
 window closes, there are no late-join requests, and anyone still testing when the window closes is stopped at once with no extra
 time. Scores and corrections appear when the window closes (or earlier if you close it yourself).
 
+## Editing a test that has not started
+
+A test that is still waiting to start shows an **Edit** button on its card (app and web). It opens the same form with everything
+filled in: title, time, join code, settings, and every question with its options and answer (questions from the bank can be
+changed for this test too). You can edit or remove questions, paste and tidy more, add bank questions, change the timer, score,
+strict and schedule settings, or switch between "I start it" and "Open window". Players who already joined stay in, and no new
+notice is sent. Once a test has started it can no longer be edited. If saving fails, the test is left exactly as it was.
+
 ## What gets skipped
 
 A row is skipped (and listed in the preview) when the question is empty, an option is empty, the answer is missing, or the

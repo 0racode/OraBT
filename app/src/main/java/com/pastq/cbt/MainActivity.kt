@@ -115,12 +115,19 @@ class MainActivity : ComponentActivity() {
                             AdminHomeScreen(
                                 onBack = { nav.popBackStack("liveJoin", inclusive = false) },
                                 onCreate = { nav.navigate("adminCreate") },
+                                onEdit = { nav.navigate("adminEdit/$it") },
                                 onResults = { nav.navigate("adminResults/$it") },
                                 onDisputed = { nav.navigate("adminDisputed") },
                             )
                         }
                         composable("adminCreate") {
                             AdminCreateScreen(repo, onBack = { nav.popBackStack() }, onCreated = { nav.popBackStack() })
+                        }
+                        composable("adminEdit/{id}") { entry ->
+                            AdminCreateScreen(
+                                repo, editId = entry.arguments?.getString("id").orEmpty(),
+                                onBack = { nav.popBackStack() }, onCreated = { nav.popBackStack() },
+                            )
                         }
                         composable("adminResults/{id}") { entry ->
                             AdminResultsScreen(entry.arguments?.getString("id").orEmpty(), onBack = { nav.popBackStack() })

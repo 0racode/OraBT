@@ -122,6 +122,7 @@ fun AdminHomeScreen(
     onCreate: () -> Unit,
     onResults: (String) -> Unit,
     onDisputed: () -> Unit,
+    onEdit: (String) -> Unit = {},
 ) {
     val admin by LiveManager.admin.collectAsStateWithLifecycle()
     var sessions by remember { mutableStateOf<List<AdminSession>?>(null) }
@@ -238,7 +239,10 @@ fun AdminHomeScreen(
                                 }
                                 if (s.subjects.isNotBlank()) Text(s.subjects, style = MaterialTheme.typography.bodySmall)
                                 if (s.status == "waiting") {
-                                    OutlinedButton(onClick = { schedulingFor = s }) { Text(if (s.scheduled_start_at != null) "Change start time" else "Set a start time") }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        OutlinedButton(onClick = { onEdit(s.id) }) { Text("Edit") }
+                                        OutlinedButton(onClick = { schedulingFor = s }) { Text(if (s.scheduled_start_at != null) "Change start time" else "Set a start time") }
+                                    }
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     if (s.status == "waiting") Button(onClick = { act { LiveManager.adminStart(s.id) } }) { Text(if (s.open_window_min != null) "Open now" else if (s.scheduled_start_at != null) "Start now" else "Start") }
@@ -338,12 +342,17 @@ private data class ManualDraft(
     val answer: Char? = null,
     val note: String? = null,
     val subject: String = "",
+    /** Only for questions that came from a saved test: fifth option, question-bank id and picture are kept as they were. */
+    val e: String = "",
+    val qid: String? = null,
+    val image: String = "",
 ) {
-    val valid get() = question.isNotBlank() && a.isNotBlank() && b.isNotBlank() && c.isNotBlank() && d.isNotBlank() && answer != null
+    val valid get() = question.isNotBlank() && a.isNotBlank() && b.isNotBlank() && c.isNotBlank() && d.isNotBlank() && answer != null &&
+        (answer != 'e' || e.isNotBlank())
 }
 
 @Composable
-fun AdminCreateScreen(repo: Repository, onBack: () -> Unit, onCreated: () -> Unit) {
+fun AdminCreateScreen(repo: Repository, editId: String? = null, onBack: () -> Unit, onCreated: () -> Unit) {
     val counts by repo.subjectCounts.collectAsStateWithLifecycle(initialValue = emptyList())
     var title by remember { mutableStateOf("") }
     var hours by remember { mutableStateOf("0") }
@@ -370,6 +379,45 @@ fun AdminCreateScreen(repo: Repository, onBack: () -> Unit, onCreated: () -> Uni
     var openHours by remember { mutableStateOf("0") }
     var openMins by remember { mutableStateOf("0") }
     var error by remember { mutableStateOf<String?>(null) }
+    // Editing a test that has not started: the saved test is loaded into the same form.
+    var loading by remember { mutableStateOf(editId != null) }
+    var loadFailed by remember { mutableStateOf(false) }
+    LaunchedEffect(editId) {
+        if (editId == null) return@LaunchedEffect
+        try {
+            val d = LiveManager.adminGet(editId)
+            if (!d.editable) {
+                error = "This test has already started, so it can no longer be edited."
+                loadFailed = true
+            } else {
+                title = d.title
+                announce = d.announce
+                hours = (d.minutes / 60).toString(); mins = (d.minutes % 60).toString()
+                timerMode = d.timer_mode; joinWindow = d.join_window_min.toString()
+                scoreVisibility = d.score_visibility; customCode = d.code
+                autoEnd = d.auto_end; autoApproveLate = d.auto_approve_late
+                strictLeave = d.strict_leave; strictReturn = d.strict_return
+                val at = parseIsoUtc(d.scheduled_start_at)
+                scheduled = at != null
+                if (at != null) startMillis = at
+                val w = d.open_window_min
+                openType = w != null
+                if (w != null) { openDays = (w / 1440).toString(); openHours = ((w % 1440) / 60).toString(); openMins = (w % 60).toString() }
+                manual.clear()
+                manual.addAll(d.items.map {
+                    ManualDraft(
+                        question = it.question, section = it.section, a = it.a, b = it.b, c = it.c, d = it.d, e = it.e,
+                        explanation = it.explanation, answer = it.answer.firstOrNull()?.takeIf { ch -> ch in "abcde" },
+                        note = if (it.qid != null) "From the question bank. You can change it for this test." else null,
+                        subject = it.subject, qid = it.qid, image = it.image,
+                    )
+                })
+            }
+        } catch (e: Exception) {
+            error = e.friendlyMessage(); loadFailed = true
+        }
+        loading = false
+    }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var importPreview by remember { mutableStateOf<LiveImport?>(null) }
@@ -495,10 +543,10 @@ fun AdminCreateScreen(repo: Repository, onBack: () -> Unit, onCreated: () -> Uni
     val windowOk = timerMode != "personal" || (joinWindow.toIntOrNull() ?: -1) in 0..60
     val codeOk = customCode.isEmpty() || customCode.length in 4..12
     val startOk = !scheduled || startMillis > System.currentTimeMillis()
-    val canCreate = !creating && timeOk && windowOk && codeOk && startOk && subjectsOk && openOk && total in 1..200 && manual.all { it.valid }
+    val canCreate = !creating && !loading && !loadFailed && timeOk && windowOk && codeOk && startOk && subjectsOk && openOk && total in 1..200 && manual.all { it.valid }
 
     Scaffold(
-        topBar = { BackBar("New live test", onBack) },
+        topBar = { BackBar(if (editId != null) "Edit live test" else "New live test", onBack) },
         bottomBar = {
             BottomActionBar {
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
@@ -514,7 +562,7 @@ fun AdminCreateScreen(repo: Repository, onBack: () -> Unit, onCreated: () -> Uni
                                     title = title.ifBlank { "Live test" },
                                     minutes = minutes,
                                     picks = picks.mapValues { it.value.toIntOrNull() ?: 0 },
-                                    manual = manual.map { DraftItem(it.question, it.section, it.a, it.b, it.c, it.d, "", it.explanation, false, true, it.subject) },
+                                    manual = manual.map { DraftItem(it.question, it.section, it.a, it.b, it.c, it.d, "", it.explanation, false, true, it.subject, it.e, it.qid, it.image) },
                                     answers = manual.map { it.answer ?: 'a' },
                                     announce = announce,
                                     timerMode = if (openType) "personal" else timerMode,
@@ -527,6 +575,7 @@ fun AdminCreateScreen(repo: Repository, onBack: () -> Unit, onCreated: () -> Uni
                                     autoApproveLate = scheduled && autoApproveLate,
                                     strictLeave = strictLeave,
                                     strictReturn = strictLeave && strictReturn,
+                                    editId = editId,
                                 )
                                 onCreated()
                             } catch (e: Exception) {
@@ -536,14 +585,28 @@ fun AdminCreateScreen(repo: Repository, onBack: () -> Unit, onCreated: () -> Uni
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),
-                ) { Text(if (creating) "Creating..." else if (scheduled) "Schedule test" else "Create session") }
+                ) {
+                    Text(
+                        if (editId != null) (if (creating) "Saving..." else "Save changes")
+                        else if (creating) "Creating..." else if (scheduled) "Schedule test" else "Create session",
+                    )
+                }
             }
         },
     ) { pad ->
+        if (loading || loadFailed) {
+            Box(Modifier.padding(pad).padding(24.dp).fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                if (loading) CircularProgressIndicator() else Text(error ?: "Could not open this test.", color = MaterialTheme.colorScheme.error)
+            }
+            return@Scaffold
+        }
         Column(
             Modifier.padding(pad).padding(16.dp).fillMaxSize().verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            if (editId != null) {
+                Text("You are editing a test that has not started. Players who already joined stay in. Changes apply when you save.", style = MaterialTheme.typography.bodySmall)
+            }
             OutlinedTextField(title, { title = it.take(80) }, label = { Text("Title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(
                 customCode, { customCode = it.filter { ch -> ch.isLetterOrDigit() && ch.code < 128 }.take(12).uppercase() },
@@ -717,7 +780,7 @@ fun AdminCreateScreen(repo: Repository, onBack: () -> Unit, onCreated: () -> Uni
                     androidx.compose.material3.Switch(checked = strictReturn, onCheckedChange = { strictReturn = it })
                 }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            if (editId == null) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Notify everyone", style = MaterialTheme.typography.titleMedium)
                     Text("Sends a phone notice with the code when you create the test and when you start it. Turn off for a private test.", style = MaterialTheme.typography.bodySmall)
@@ -831,9 +894,12 @@ fun AdminCreateScreen(repo: Repository, onBack: () -> Unit, onCreated: () -> Uni
                         OutlinedTextField(m.b, { manual[i] = m.copy(b = it) }, label = { Text("B") }, modifier = Modifier.fillMaxWidth())
                         OutlinedTextField(m.c, { manual[i] = m.copy(c = it) }, label = { Text("C") }, modifier = Modifier.fillMaxWidth())
                         OutlinedTextField(m.d, { manual[i] = m.copy(d = it) }, label = { Text("D") }, modifier = Modifier.fillMaxWidth())
+                        if (m.e.isNotBlank() || m.answer == 'e') {
+                            OutlinedTextField(m.e, { manual[i] = m.copy(e = it) }, label = { Text("E") }, modifier = Modifier.fillMaxWidth())
+                        }
                         Text("Correct answer", style = MaterialTheme.typography.labelLarge)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf('a', 'b', 'c', 'd').forEach { l ->
+                            (if (m.e.isNotBlank() || m.answer == 'e') listOf('a', 'b', 'c', 'd', 'e') else listOf('a', 'b', 'c', 'd')).forEach { l ->
                                 FilterChip(selected = m.answer == l, onClick = { manual[i] = m.copy(answer = l) }, label = { Text(l.uppercase()) })
                             }
                         }

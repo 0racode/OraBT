@@ -33,6 +33,10 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 //                     they begin. When the window closes the test ends for everybody still going, with no extra time. Nobody can
 //                     start late, so there are no late-join requests. Open tests use the personal timer and never auto-end.
 //
+// Editing: admin_get returns a test with all its questions and settings; admin_update saves changes to a test that has NOT started
+// (status "waiting"). It takes the same fields as admin_create; the questions sent in `manual` (existing ones, edited, plus new ones)
+// replace the old list in the order given, and `picks` adds more bank questions at the end. Players who already joined stay joined.
+//
 // Scheduled starts and time-ups are applied in two ways, so they never depend on one thing alone:
 //   1. lazily, whenever anybody reads the session (refresh), and
 //   2. by the "tick" action that a pg_cron job calls every minute (job token "live-tick" in pastq_jobs).
@@ -384,7 +388,8 @@ const MAX_OPEN_WINDOW_MIN = 2880; // open-window tests stay open for at most 2 d
 // ---------- cleaning of admin-supplied items ----------
 function cleanItem(x: any, fallbackSubject: string) {
   const o = {
-    qid: null as string | null,
+    qid: (/^[a-z]+-?\d+$/.test(String(x?.qid ?? "")) ? String(x.qid) : null) as string | null,
+    image: clip(x?.image, 1000),
     subject: clip(x?.subject || fallbackSubject, 60).trim(),
     question: clip(x?.question, 3000).trim(),
     a: clip(x?.a, 800).trim(), b: clip(x?.b, 800).trim(), c: clip(x?.c, 800).trim(), d: clip(x?.d, 800).trim(),
@@ -446,7 +451,28 @@ Deno.serve(async (req) => {
     if (action.startsWith("admin_")) {
       if (!(await isAdmin(req))) return fail("Admin sign-in expired. Log in again.", 401);
 
-      if (action === "admin_create") {
+      // Reads one test back with its questions and settings, so the admin can edit it.
+      if (action === "admin_get") {
+        const s = await sessionById(String(body.id ?? ""));
+        if (!s) return fail("Session not found.", 404);
+        const rows = await get(`pastq_live_items?session_id=eq.${s.id}&select=pos,qid,subject,section,question,a,b,c,d,e,answer,explanation,image&order=pos`);
+        return json({
+          id: s.id, code: s.code, title: s.title, minutes: s.duration_min, status: s.status, editable: s.status === "waiting",
+          announce: s.announce !== false, timer_mode: s.timer_mode ?? "shared", join_window_min: s.join_window_min ?? 10,
+          score_visibility: s.score_visibility ?? "after_end", auto_end: !!s.auto_end, auto_approve_late: !!s.auto_approve_late,
+          strict_leave: !!s.strict_leave, strict_return: !!s.strict_return, open_window_min: s.open_window_min ?? null,
+          scheduled_start_at: isoOrNull(s.scheduled_start_at), items: rows,
+        });
+      }
+
+      if (action === "admin_create" || action === "admin_update") {
+        const isEdit = action === "admin_update";
+        let editing: any = null;
+        if (isEdit) {
+          editing = await sessionById(String(body.id ?? ""));
+          if (!editing) return fail("Session not found.", 404);
+          if (editing.status !== "waiting") return fail("Only a test that has not started can be edited.", 409);
+        }
         const title = clip(body.title, 80).trim() || "Live test";
         const minutes = Math.floor(Number(body.minutes));
         if (!Number.isFinite(minutes) || minutes < 1 || minutes > 120) return fail("Duration must be 1 to 120 minutes.");
@@ -477,10 +503,12 @@ Deno.serve(async (req) => {
         const wanted = clip(body.code, 20).toUpperCase().replace(/[^A-Z0-9]/g, "");
         if (clip(body.code, 20).trim() && !/^[A-Z0-9]{4,12}$/.test(wanted)) return fail("The code must be 4 to 12 letters or digits.");
         if (wanted) {
-          const taken = await get(`pastq_live_sessions?code=eq.${wanted}&select=id`);
+          const taken = await get(`pastq_live_sessions?code=eq.${wanted}${isEdit ? `&id=neq.${editing.id}` : ""}&select=id`);
           if (taken.length) return fail("That code is already used by another session. Choose a different one.", 409);
         }
         const items: any[] = [];
+        const pickItems: any[] = [];
+        const manualItems: any[] = [];
         // questions picked from the bank
         const picks: { subject: string; count: number }[] = Array.isArray(body.picks) ? body.picks : [];
         for (const p of picks.slice(0, 8)) {
@@ -494,7 +522,7 @@ Deno.serve(async (req) => {
             const rows = await get(`pastq_questions?id=in.(${ids.join(",")})&select=id,subject,question,a,b,c,d,e,answer,section,solution,image`);
             for (const q of rows) {
               const sol = String(q.solution ?? "").trim();
-              items.push({
+              pickItems.push({
                 qid: q.id, subject: q.subject, question: q.question, a: q.a, b: q.b, c: q.c, d: q.d, e: q.e ?? "", answer: q.answer,
                 explanation: sol.length >= 20 ? sol : "", section: q.section ?? "", image: q.image ?? "",
               });
@@ -503,11 +531,14 @@ Deno.serve(async (req) => {
         }
         // questions typed or pasted by the admin
         const manual: any[] = Array.isArray(body.manual) ? body.manual : [];
-        for (const m of manual.slice(0, 100)) {
+        // (an edited test sends all its existing questions here too, so it may hold up to 200)
+        for (const m of manual.slice(0, isEdit ? 200 : 100)) {
           const c = cleanItem(m, "Custom");
           if (!c) return fail("Every typed question needs the question, four options and a correct answer.");
-          items.push(c);
+          manualItems.push(c);
         }
+        // A new test lists bank questions first; an edited test keeps the admin's own order and adds new bank questions at the end.
+        items.push(...(isEdit ? [...manualItems, ...pickItems] : [...pickItems, ...manualItems]));
         if (items.length < 1) return fail("Add at least one question.");
         if (items.length > 200) return fail("Too many questions (200 max).");
         // Up to 4 subjects share one test and one timer. Subjects keep the order they were added in (bank picks first,
@@ -524,29 +555,58 @@ Deno.serve(async (req) => {
         }
         if (groups.size > MAX_SUBJECTS) return fail(`A test can have at most ${MAX_SUBJECTS} subjects. This one has ${groups.size}.`);
         items.length = 0;
-        for (const g of groups.values()) { shuffle(g); items.push(...g); }
+        for (const g of groups.values()) { if (!isEdit) shuffle(g); items.push(...g); }
         const openNow = new Date();
-        const code = wanted || await newCode();
+        const code = wanted || (isEdit ? editing.code : await newCode());
         const subjects = [...new Set(items.map((i) => i.subject))].join(", ").slice(0, 200);
-        const cr = await rest("pastq_live_sessions", {
-          method: "POST", headers: { Prefer: "return=representation" },
-          body: JSON.stringify({
-            code, title, duration_min: minutes, subjects, announce, auto_end: autoEnd,
-            timer_mode: timerMode, join_window_min: joinWindow, score_visibility: scoreVisibility,
-            scheduled_start_at: scheduledStart, auto_approve_late: autoApproveLate, strict_leave: strictLeave, strict_return: strictReturn,
-            // An open test with no scheduled time is open right away: it runs from now until the window closes.
-            ...(isOpen ? { open_window_min: openWindow } : {}),
-            ...(isOpen && !scheduledStart ? { status: "running", started_at: openNow.toISOString(), ends_at: new Date(openNow.getTime() + openWindow * 60000).toISOString() } : {}),
-          }),
-        });
-        if (cr.status === 409) return fail("That code is already used by another session. Choose a different one.", 409);
-        const created = cr.ok ? (await cr.json())?.[0] : null;
-        if (!created) return fail("Could not create the session.", 500);
+        const sessionFields = {
+          code, title, duration_min: minutes, subjects, announce, auto_end: autoEnd,
+          timer_mode: timerMode, join_window_min: joinWindow, score_visibility: scoreVisibility,
+          scheduled_start_at: scheduledStart, auto_approve_late: autoApproveLate, strict_leave: strictLeave, strict_return: strictReturn,
+          // An open test with no scheduled time is open right away: it runs from now until the window closes.
+          open_window_min: isOpen ? openWindow : null,
+          ...(isOpen && !scheduledStart ? { status: "running", started_at: openNow.toISOString(), ends_at: new Date(openNow.getTime() + openWindow * 60000).toISOString() } : {}),
+        };
+        let created: any = null;
+        let oldRows: any[] = [];
+        if (isEdit) {
+          // Questions are swapped in one go; if saving the new list fails, the old list is put back.
+          oldRows = await get(`pastq_live_items?session_id=eq.${editing.id}&select=*&order=pos`);
+          const ur = await rest(`pastq_live_sessions?id=eq.${editing.id}&status=eq.waiting`, {
+            method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify(sessionFields),
+          });
+          if (ur.status === 409) return fail("That code is already used by another session. Choose a different one.", 409);
+          created = ur.ok ? (await ur.json())?.[0] : null;
+          if (!created) return fail("This test has started or was removed, so it can no longer be edited.", 409);
+          await rest(`pastq_live_items?session_id=eq.${created.id}`, { method: "DELETE" });
+        } else {
+          const cr = await rest("pastq_live_sessions", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify(sessionFields) });
+          if (cr.status === 409) return fail("That code is already used by another session. Choose a different one.", 409);
+          created = cr.ok ? (await cr.json())?.[0] : null;
+          if (!created) return fail("Could not create the session.", 500);
+        }
         const rows = items.map((it, i) => ({ session_id: created.id, pos: i + 1, ...it }));
         const ir = await rest("pastq_live_items", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify(rows) });
         if (!ir.ok) {
+          if (isEdit) {
+            if (oldRows.length) await rest("pastq_live_items", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify(oldRows) });
+            // ... and the settings go back as they were too.
+            const was: Record<string, unknown> = {};
+            for (const k of ["code", "title", "duration_min", "subjects", "announce", "auto_end", "timer_mode", "join_window_min", "score_visibility",
+              "scheduled_start_at", "auto_approve_late", "strict_leave", "strict_return", "open_window_min", "status", "started_at", "ends_at"]) was[k] = editing[k] ?? null;
+            await rest(`pastq_live_sessions?id=eq.${editing.id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify(was) });
+            return fail("Could not save the changes. The test was left as it was.", 500);
+          }
           await rest(`pastq_live_sessions?id=eq.${created.id}`, { method: "DELETE" });
           return fail("Could not save the questions.", 500);
+        }
+        if (isEdit) {
+          return json({
+            id: created.id, code, title, minutes, questions: items.length, subjects, updated: true, timer_mode: timerMode,
+            join_window_min: joinWindow, score_visibility: scoreVisibility, auto_end: autoEnd, auto_approve_late: autoApproveLate,
+            strict_leave: strictLeave, strict_return: strictReturn, scheduled_start_at: scheduledStart,
+            open_window_min: isOpen ? openWindow : null, status: isOpen && !scheduledStart ? "running" : "waiting",
+          });
         }
         if (announce) {
           const text = isOpen

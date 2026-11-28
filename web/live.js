@@ -420,6 +420,7 @@ function sessionCard(s) {
     <p class="muted small">${s.players} joined · ${s.submitted} submitted · ${s.questions} questions · ${s.minutes} min${isOpen ? ' each' : ''}${s.strict_leave ? ' · strict' : ''}${when}${openInfo}</p>
     ${s.requests > 0 ? `<p class="note warn">${s.requests} waiting to be let in</p>` : ''}
     <div class="row wrap">
+ ${s.status === 'waiting' ? `<button data-act="aEdit" data-v="${esc(s.id)}">Edit</button>` : ''}
       ${s.status === 'waiting' ? `<button class="primary" data-act="aStart" data-v="${esc(s.id)}">${isOpen ? 'Open now' : 'Start now'}</button><button data-act="aSchedule" data-v="${esc(s.id)}">Schedule</button>` : ''}
       ${s.status === 'running' ? `<button class="danger" data-act="aEndAsk" data-v="${esc(s.id)}">${isOpen ? 'Close window now' : 'End test'}</button>` : ''}
       ${s.requests > 0 ? `<button data-act="aRequests" data-v="${esc(s.id)}">Requests (${s.requests})</button>` : ''}
@@ -471,25 +472,28 @@ function pasteBlocksHtml(f) {
       ${m.note ? `<p class="note info small">${esc(m.note)}</p>` : ''}
       <label class="field">Subject<br><input class="text" data-lm="${i}" data-k="subject" maxlength="60" value="${esc(m.subject)}"></label>
       <label class="field">Question<br><textarea data-lm="${i}" data-k="question" rows="3" style="${taField}">${esc(m.question)}</textarea></label>
-      ${['a', 'b', 'c', 'd'].map((l) => `<label class="field">${l.toUpperCase()}<br><input class="text" data-lm="${i}" data-k="${l}" value="${esc(m[l])}"></label>`).join('')}
+      ${(m.e || m.answer === 'e' ? ['a', 'b', 'c', 'd', 'e'] : ['a', 'b', 'c', 'd']).map((l) => `<label class="field">${l.toUpperCase()}<br><input class="text" data-lm="${i}" data-k="${l}" value="${esc(m[l])}"></label>`).join('')}
       <p class="muted small" style="margin:.3rem 0">Correct answer</p>
-      <div class="chips">${['a', 'b', 'c', 'd'].map((l) => `<button class="chip" data-act="aQAns" data-i="${i}" data-v="${l}" aria-pressed="${m.answer === l}">${l.toUpperCase()}</button>`).join('')}</div>
+      <div class="chips">${(m.e || m.answer === 'e' ? ['a', 'b', 'c', 'd', 'e'] : ['a', 'b', 'c', 'd']).map((l) => `<button class="chip" data-act="aQAns" data-i="${i}" data-v="${l}" aria-pressed="${m.answer === l}">${l.toUpperCase()}</button>`).join('')}</div>
       <label class="field">Explanation (shown after the test)<br><input class="text" data-lm="${i}" data-k="explanation" value="${esc(m.explanation)}"></label></div>`).join('')}`;
 }
 function adminNewHtml() {
   const f = L.a.form || (L.a.form = newFormInit());
   if (f.done) {
     const link = shareLink(f.done.code);
-    return `${bar('Live test created', '#/live/admin')}<div class="page"><div class="card score"><p>Join code</p><div class="big">${esc(f.done.code)}</div>
+    return `${bar(f.done.updated ? 'Changes saved' : 'Live test created', '#/live/admin')}<div class="page"><div class="card score"><p>Join code</p><div class="big">${esc(f.done.code)}</div>
       <p>${esc(f.done.title)} · ${f.done.questions} questions</p><p class="muted small" style="word-break:break-all">${esc(link)}</p></div>
       <button class="primary full" data-act="aCopy" data-v="${esc(f.done.code)}">Copy student link</button>
       <button class="full" style="margin-top:.5rem" data-act="aFormDone">Back to sessions</button></div>`;
   }
+  if (f.loading) return `${bar('Edit live test', '#/live/admin')}<div class="page"><p class="muted">Loading the test…</p></div>`;
+  if (f.loadError) return `${bar('Edit live test', '#/live/admin')}<div class="page"><p class="note bad">${esc(f.loadError)}</p><button class="full" data-act="aFormDone">Back to sessions</button></div>`;
   const pickTotal = Object.values(f.picks).reduce((a, b) => a + (Number(b) || 0), 0);
   const total = pickTotal + f.manual.length;
   const n = formSubjects(f);
   const cb = (k, label) => `<label class="field"><input type="checkbox" data-lc="${k}"${f[k] ? ' checked' : ''}> <span>${label}</span></label>`;
-  return `${bar('New live test', '#/live/admin')}<div class="page">
+  return `${bar(f.editId ? 'Edit live test' : 'New live test', '#/live/admin')}<div class="page">
+    ${f.editId ? '<p class="note info small">You are editing a test that has not started. Players who already joined stay in. Changes apply when you save.</p>' : ''}
     <div class="field"><label class="grow">Title<br><input class="text" data-lf="title" value="${esc(f.title)}" maxlength="80" placeholder="Live test"></label></div>
     <div class="field"><label>${f.open_type ? 'Time for each player' : 'Minutes'} (1 to 120)<br><input class="text" type="number" inputmode="numeric" data-lf="minutes" value="${esc(f.minutes)}" min="1" max="120" style="width:7rem"></label></div>
     <h2>How does the test start?</h2>
@@ -516,11 +520,11 @@ function adminNewHtml() {
     ${f.open_type ? '' : cb('auto_approve_late', 'Let late joiners in without asking me')}
     ${cb('strict_leave', 'Strict: a player who leaves the page is closed out')}
     ${f.strict_leave ? cb('strict_return', 'Closed-out players may ask to come back') : ''}
-    ${cb('announce', 'Send a notice to phones with the Android app')}
+    ${f.editId ? '' : cb('announce', 'Send a notice to phones with the Android app')}
     ${f.error ? `<p class="note bad">${esc(f.error)}</p>` : ''}
   </div>
   <div class="footer"><p class="muted small">${n} subject${n === 1 ? '' : 's'}${n > MAX_SUBJECTS ? ' (max ' + MAX_SUBJECTS + ')' : ''} · ${total} questions · ${esc(f.minutes)} min</p>
-    <button class="primary full" data-act="aCreate"${f.busy ? ' disabled' : ''}>${f.busy ? 'Creating…' : 'Create live test'}</button></div>`;
+    <button class="primary full" data-act="aCreate"${f.busy ? ' disabled' : ''}>${f.editId ? (f.busy ? 'Saving…' : 'Save changes') : (f.busy ? 'Creating…' : 'Create live test')}</button></div>`;
 }
 async function tidyBlocks() {
   const f = L.a.form;
@@ -545,6 +549,31 @@ async function tidyBlocks() {
   } catch (e) { f.error = e.message; if (!L.admin) { f.drafting = false; L.a.error = e.message; go('#/live/admin'); return; } }
   f.drafting = false; route(true);
 }
+const pad2 = (n) => String(n).padStart(2, '0');
+const toLocalInput = (iso) => { const d = new Date(iso); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
+// Opens a saved test that has not started in the same form used to create one.
+async function loadEditForm(id) {
+  let d = null, err = '';
+  try { d = await liveCall({ action: 'admin_get', id }, true); } catch (e) { err = e.message; }
+  const f = L.a.form;
+  if (!f || f.editId !== id) return;
+  f.loading = false;
+  if (!d) f.loadError = err || 'Could not open this test.';
+  else if (!d.editable) f.loadError = 'This test has already started, so it can no longer be edited.';
+  else {
+    const w = d.open_window_min;
+    Object.assign(f, {
+      title: d.title, minutes: d.minutes, timer_mode: d.timer_mode, join_window_min: d.join_window_min, score_visibility: d.score_visibility,
+      code: d.code, auto_end: d.auto_end, auto_approve_late: d.auto_approve_late, strict_leave: d.strict_leave, strict_return: d.strict_return,
+      open_type: w != null, open_days: w != null ? Math.floor(w / 1440) : 1, open_hours: w != null ? Math.floor((w % 1440) / 60) : 0, open_mins: w != null ? w % 60 : 0,
+      start_at: d.scheduled_start_at ? toLocalInput(d.scheduled_start_at) : '',
+      manual: d.items.map((it) => ({ subject: it.subject || '', question: it.question || '', section: it.section || '', a: it.a || '', b: it.b || '', c: it.c || '', d: it.d || '',
+        e: it.e || '', explanation: it.explanation || '', answer: 'abcde'.includes(it.answer || 'x') ? it.answer : '', qid: it.qid || null, image: it.image || '',
+        note: it.qid ? 'From the question bank. You can change it for this test.' : '' })),
+    });
+  }
+  route(true);
+}
 async function createSession() {
   const f = L.a.form;
   f.error = '';
@@ -552,9 +581,10 @@ async function createSession() {
   const total = picks.reduce((a, b) => a + b.count, 0) + f.manual.length;
   const mins = Math.floor(Number(f.minutes));
   const manual = f.manual.map((m) => ({ subject: (m.subject || '').trim(), question: m.question.trim(), section: m.section || '',
-    a: m.a.trim(), b: m.b.trim(), c: m.c.trim(), d: m.d.trim(), answer: m.answer || '', explanation: (m.explanation || '').trim() }));
+    a: m.a.trim(), b: m.b.trim(), c: m.c.trim(), d: m.d.trim(), e: (m.e || '').trim(), qid: m.qid || null, image: m.image || '',
+    answer: m.answer || '', explanation: (m.explanation || '').trim() }));
   if (!total) f.error = 'Pick bank questions or add your own questions.';
-  else if (manual.some((m) => !m.question || !m.a || !m.b || !m.c || !m.d || !'abcd'.includes(m.answer || 'x'))) f.error = 'Every typed question needs the question, four options and a correct answer.';
+  else if (manual.some((m) => !m.question || !m.a || !m.b || !m.c || !m.d || !'abcde'.includes(m.answer || 'x') || (m.answer === 'e' && !m.e))) f.error = 'Every typed question needs the question, four options and a correct answer.';
   else if (formSubjects(f) > MAX_SUBJECTS) f.error = `A test can have at most ${MAX_SUBJECTS} subjects. This one has ${formSubjects(f)}.`;
   else if (picks.some((p) => p.count > 100)) f.error = 'Use 100 questions or fewer per subject.';
   else if (f.manual.length > 100) f.error = 'Use 100 typed questions or fewer.';
@@ -567,7 +597,7 @@ async function createSession() {
   f.busy = true; route(true);
   try {
     const body = {
-      action: 'admin_create', title: f.title.trim() || 'Live test', minutes: mins, picks, manual,
+      action: f.editId ? 'admin_update' : 'admin_create', ...(f.editId ? { id: f.editId } : {}), title: f.title.trim() || 'Live test', minutes: mins, picks, manual,
       announce: f.announce, timer_mode: f.open_type ? 'personal' : f.timer_mode, join_window_min: Math.floor(Number(f.join_window_min)) || 0,
       score_visibility: f.score_visibility, code: f.code.trim(), auto_end: f.auto_end && !f.open_type,
       auto_approve_late: f.auto_approve_late, strict_leave: f.strict_leave, strict_return: f.strict_leave && f.strict_return,
@@ -607,7 +637,14 @@ function liveRoute(h) {
       return adminListHtml();
     case '#/live/admin/new':
       if (!L.admin) return adminLoginHtml();
+      if (L.a.form && L.a.form.editId) L.a.form = null; // a form left over from editing a test
       return adminNewHtml();
+    case '#/live/admin/edit': {
+      if (!L.admin) return adminLoginHtml();
+      const id = new URLSearchParams(h.split('?')[1] || '').get('id') || '';
+      if (!L.a.form || L.a.form.editId !== id) { L.a.form = { ...newFormInit(), editId: id, loading: true, announce: false }; loadEditForm(id); }
+      return adminNewHtml();
+    }
     default: return joinHtml();
   }
 }
@@ -644,6 +681,7 @@ const LIVE_ACTIONS = {
   },
   aOut: () => { L.admin = null; L.a.sessions = []; L.a.key = ''; stopAdminPoll(); go('#/live'); },
   aCopy: (el) => copyText(shareLink(el.dataset.v)),
+  aEdit: (el) => go('#/live/admin/edit?id=' + encodeURIComponent(el.dataset.v)),
   aStart: (el) => adminDo('admin_start', { id: el.dataset.v }),
   aEndAsk: (el) => modal(`<h2 style="margin-top:0">End this test?</h2><p>Everyone's answers are graded now and scores are published.</p>
     <div class="row"><button class="grow" data-act="closeModal">Cancel</button><button class="danger grow" data-act="aEnd" data-v="${esc(el.dataset.v)}">End test</button></div>`),
