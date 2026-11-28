@@ -461,7 +461,7 @@ function pasteBlocksHtml(f) {
     ${f.blocks.map((b, i) => `<div class="card" style="margin:.5rem 0">
       <div class="row"><b class="grow">Subject ${i + 1}</b>${f.blocks.length > 1 ? `<button data-act="aBlockDel" data-i="${i}">Remove</button>` : ''}</div>
       <label class="field">${f.blocks.length > 1 ? 'Subject name' : 'Subject (optional)'}<br><input class="text" data-lb="${i}" data-k="subject" maxlength="60" value="${esc(b.subject)}"></label>
-      <label class="field">Paste ${esc(b.subject || 'questions')} here<br><textarea data-lb="${i}" data-k="text" rows="5" maxlength="24000" style="${taField}">${esc(b.text)}</textarea></label></div>`).join('')}
+      <label class="field">Paste ${esc(b.subject || 'questions')} here<br><textarea data-lb="${i}" data-k="text" rows="5" maxlength="30000" style="${taField}">${esc(b.text)}</textarea></label></div>`).join('')}
     ${named ? '' : '<p class="note bad">Give each subject a name before you tidy.</p>'}
     <div class="row" style="flex-wrap:wrap;gap:.5rem">
       ${f.blocks.length < MAX_SUBJECTS ? `<button data-act="aBlockAdd">Add another subject (${f.blocks.length}/${MAX_SUBJECTS})</button>` : ''}
