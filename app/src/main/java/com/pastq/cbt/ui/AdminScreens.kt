@@ -830,7 +830,7 @@ fun AdminCreateScreen(repo: Repository, editId: String? = null, onBack: () -> Un
                             singleLine = true, modifier = Modifier.fillMaxWidth(),
                         )
                         OutlinedTextField(
-                            blk.text, { pasteBlocks[bi] = blk.copy(text = it.take(12000)) },
+                            blk.text, { pasteBlocks[bi] = blk.copy(text = it.take(24000)) },
                             label = { Text("Paste ${blk.subject.ifBlank { "questions" }} questions here") },
                             minLines = 4, modifier = Modifier.fillMaxWidth(),
                         )

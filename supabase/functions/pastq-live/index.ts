@@ -347,7 +347,7 @@ async function gemini(system: string, user: string, schema: unknown): Promise<an
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: system }] },
         contents: [{ role: "user", parts: [{ text: user }] }],
-        generationConfig: { temperature: 0.2, responseMimeType: "application/json", responseSchema: schema },
+        generationConfig: { temperature: 0.2, maxOutputTokens: 30000, responseMimeType: "application/json", responseSchema: schema },
       }),
     });
     if (res.status === 429) throw new Error("The AI is busy. Try again in a minute.");
@@ -531,8 +531,7 @@ Deno.serve(async (req) => {
         }
         // questions typed or pasted by the admin
         const manual: any[] = Array.isArray(body.manual) ? body.manual : [];
-        // (an edited test sends all its existing questions here too, so it may hold up to 200)
-        for (const m of manual.slice(0, isEdit ? 200 : 100)) {
+        for (const m of manual.slice(0, 200)) {
           const c = cleanItem(m, "Custom");
           if (!c) return fail("Every typed question needs the question, four options and a correct answer.");
           manualItems.push(c);
@@ -767,7 +766,7 @@ Deno.serve(async (req) => {
       }
 
       if (action === "admin_ai_draft") {
-        const text = clip(body.text, 12000).trim();
+        const text = clip(body.text, 24000).trim();
         if (text.length < 5) return fail("Paste at least one question.");
         await loadKey();
         if (!GEMINI_KEY) return fail("The AI helper isn't switched on yet.", 503);
@@ -781,7 +780,7 @@ Deno.serve(async (req) => {
           method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
           body: JSON.stringify({ day: today, calls: used + 1 }),
         });
-        const items = (Array.isArray(out) ? out : []).slice(0, 30).map((x: any) => ({
+        const items = (Array.isArray(out) ? out : []).slice(0, 50).map((x: any) => ({
           question: clip(x.question, 3000), section: clip(x.section, 6000),
           a: clip(x.a, 800), b: clip(x.b, 800), c: clip(x.c, 800), d: clip(x.d, 800),
           suggested_answer: String(x.suggested_answer ?? "").toLowerCase(), explanation: clip(x.explanation, 1200),
