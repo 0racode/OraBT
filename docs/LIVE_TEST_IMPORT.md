@@ -6,7 +6,9 @@ question on screen before you create the test. The in-app **File format** button
 save the sample files.
 
 Each question needs: the question text, four options (a, b, c, d) and the correct answer.
-A test holds up to 200 questions. Live tests use four options (A-D); a row whose answer is E is skipped.
+A test holds up to 200 questions and up to **4 subjects**. A file can contain several subjects (see below); the app shows the
+subject list and how many questions each has, and refuses to add the file if the test would end up with more than 4 subjects
+(counting the subjects already on the page) or more than 200 questions. Live tests use four options (A-D); a row whose answer is E is skipped.
 
 ## CSV
 
@@ -18,7 +20,7 @@ without BOM; comma, semicolon or tab separated). Put text that contains commas i
 | `question` | yes | also accepted: `q`, `text` |
 | `a`, `b`, `c`, `d` | yes | also accepted: `option_a` ... `option_d` |
 | `answer` | yes | `a`-`d` (any case), `1`-`4`, or the exact text of the right option |
-| `subject` | no | shown in results; defaults to Custom |
+| `subject` | no | one test can use up to 4 different subjects, in the order they first appear; defaults to Custom |
 | `explanation` | no | shown in the review after the test |
 | `section` | no | passage or instructions shown above the question |
 
@@ -43,6 +45,32 @@ Either a plain list of questions, or an object with optional test settings and a
 `title` and `minutes` (1 to 120) fill in the title and time boxes. `subject` is the default for questions that do not
 have their own. Options can be `a`-`d` or a single `options` list of four. See
 [samples/live-test-sample.json](samples/live-test-sample.json).
+
+### Several subjects in one JSON file
+
+Give each question its own `subject`, or group them with a `subjects` list where every subject has a `name` and its own
+`questions` list (up to 4 subjects, all sharing the one time):
+
+```json
+{
+  "title": "Mock Test 2",
+  "minutes": 60,
+  "subjects": [
+    { "name": "Mathematics", "questions": [ { "question": "...", "a": "...", "b": "...", "c": "...", "d": "...", "answer": "b" } ] },
+    { "name": "English",     "questions": [ { "question": "...", "a": "...", "b": "...", "c": "...", "d": "...", "answer": "c" } ] }
+  ]
+}
+```
+
+See [samples/live-test-subjects.json](samples/live-test-subjects.json). In CSV, just fill the `subject` column.
+
+## How subjects look during the test and in the corrections
+
+Whenever a test (or a timed practice exam) has more than one subject, each subject gets its own tab showing how many of its
+questions are answered (for example `Mathematics 12/30`). The number boxes show only that subject's questions, numbered from 1
+inside the subject: filled = answered, red outline = not answered yet. **Previous** / **Next** carry on into the next subject, and
+the tabs jump back to where you were in a subject. The corrections work the same way: one tab per subject (with your score in
+it) and the number boxes of that subject.
 
 ## Formatting inside text
 

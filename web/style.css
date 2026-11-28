@@ -107,5 +107,8 @@ input[type=number] { width: 5.5rem; }
 .qrow button { flex: 0 0 auto; min-width: 42px; padding: 0 .5rem; min-height: 42px; }
 .qrow button.done { background: var(--brand-soft); border-color: var(--brand); }
 .qrow button.cur { outline: 2px solid var(--brand); }
+.grid button.todo, .qrow button.todo { border-color: var(--bad); color: var(--bad); }
+.subtabs { margin-bottom: .5rem; }
+.subtabs .chip small { opacity: .75; }
 input.text { font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: .6rem .7rem; min-height: 44px; width: 100%; }
 label.field input[type=checkbox] { width: 22px; height: 22px; flex: none; }

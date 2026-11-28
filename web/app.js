@@ -278,6 +278,30 @@ function startExam() {
   go('#/exam/run');
 }
 
+/* ----- subject groups: used by the exam, the live test and the corrections ----- */
+// Questions are grouped by subject in the order each subject first appears. idxs are positions in the original list.
+function subjectGroups(list, subjOf) {
+  const m = new Map();
+  list.forEach((x, i) => { const s = String(subjOf(x) || '').trim() || 'Questions'; if (!m.has(s)) m.set(s, []); m.get(s).push(i); });
+  return [...m].map(([subject, idxs]) => ({ subject, idxs }));
+}
+function subjectTabs(groups, cur, isDone, act) {
+  if (groups.length < 2) return '';
+  return `<div class="chips subtabs">${groups.map((g) =>
+    `<button class="chip" data-act="${act}" data-v="${esc(g.subject)}" aria-pressed="${g.subject === cur}">${esc(g.subject)} <small>${g.idxs.filter(isDone).length}/${g.idxs.length}</small></button>`).join('')}</div>`;
+}
+// Number boxes for ONE subject, numbered from 1 inside that subject. Answered = filled, not answered = red outline.
+function numberRow(idxs, cur, isDone, act, cls) {
+  return `<div class="${cls}">${idxs.map((gi, k) =>
+    `<button class="${isDone(gi) ? 'done' : 'todo'} ${gi === cur ? 'cur' : ''}" data-act="${act}" data-v="${gi}">${k + 1}</button>`).join('')}</div>`;
+}
+
+// Keeps the current question's number box in view inside the sideways-scrolling row.
+function centerCurrent() {
+  const c = document.querySelector('.qrow button.cur');
+  if (c && c.parentElement) c.parentElement.scrollLeft = c.offsetLeft - c.parentElement.clientWidth / 2 + c.offsetWidth / 2;
+}
+
 /* ----- exam run ----- */
 function examRun() {
   const e = S.exam;
@@ -288,11 +312,19 @@ function examRun() {
     `<button class="opt ${picked === l ? 'sel' : ''}" data-act="xPick" data-v="${l}" aria-pressed="${picked === l}"><span class="l">${l.toUpperCase()}</span><span>${rich(q[l])}</span></button>`).join('');
   const answered = Object.keys(e.answers).length;
   const last = e.i === e.qs.length - 1;
+  const groups = subjectGroups(e.qs, (id) => BY_ID.get(id).subject);
+  const g = groups.find((x) => x.idxs.includes(e.i)) || groups[0];
+  const isDone = (gi) => !!e.answers[gi];
+  e.last = e.last || {}; e.last[g.subject] = e.i; // remembered so a subject tab returns to where you were
+  const k = g.idxs.indexOf(e.i);
+  const gAnswered = g.idxs.filter(isDone).length;
   return `<header class="bar"><h1>${esc(q.subject)}</h1><span class="timer" id="timer">${fmtTime((e.endAt - Date.now()) / 1000)}</span>
-      <button class="ghost" data-act="xGrid">Questions</button></header>
+      <button class="ghost" data-act="xGrid">All</button></header>
     <div class="page">
+      ${subjectTabs(groups, g.subject, isDone, 'xSubj')}
+      ${numberRow(g.idxs, e.i, isDone, 'xJump', 'qrow')}
       <div class="progress"><i style="width:${pct(answered, e.qs.length)}%"></i></div>
-      <div class="qmeta"><span>Question ${e.i + 1} of ${e.qs.length}</span><span>${answered} answered</span></div>
+      <div class="qmeta"><span>Question ${k + 1} of ${g.idxs.length}</span><span>${gAnswered}/${g.idxs.length} answered${groups.length > 1 ? ` · ${answered}/${e.qs.length} in all` : ''}</span></div>
       ${q.section && q.section.trim() ? `<div class="section">${rich(q.section)}</div>` : ''}
       <div class="qtext">${rich(q.question)}</div>${opts}
     </div>
@@ -303,13 +335,11 @@ function examRun() {
 }
 function gridModal() {
   const e = S.exam;
-  let html = `<h2 style="margin-top:0">Jump to a question</h2>`;
-  for (const subject of e.subjects) {
-    const idxs = e.qs.map((id, i) => [id, i]).filter(([id]) => BY_ID.get(id).subject === subject).map(([, i]) => i);
-    if (!idxs.length) continue;
-    html += `<p class="muted small" style="margin:.8rem 0 .3rem">${esc(subject)}</p><div class="grid">${idxs.map((i) =>
-      `<button class="${e.answers[i] ? 'done' : ''} ${i === e.i ? 'cur' : ''}" data-act="xJump" data-v="${i}">${i + 1}</button>`).join('')}</div>`;
-    }
+  const isDone = (gi) => !!e.answers[gi];
+  let html = `<h2 style="margin-top:0">All questions</h2><p class="muted small">Filled = answered. Red outline = not answered yet.</p>`;
+  for (const g of subjectGroups(e.qs, (id) => BY_ID.get(id).subject)) {
+    html += `<p class="muted small" style="margin:.8rem 0 .3rem"><b>${esc(g.subject)}</b> · ${g.idxs.filter(isDone).length}/${g.idxs.length} answered</p>${numberRow(g.idxs, e.i, isDone, 'xJump', 'grid')}`;
+  }
   html += `<div class="row" style="margin-top:1rem"><button class="grow" data-act="closeModal">Close</button><button class="primary grow" data-act="xSubmit">Submit exam</button></div>`;
   modal(html);
 }
@@ -318,6 +348,7 @@ function confirmSubmit() {
   const left = e.qs.length - Object.keys(e.answers).length;
   modal(`<h2 style="margin-top:0">Submit exam?</h2>
     <p>${left ? `You have <b>${left}</b> unanswered question${left === 1 ? '' : 's'}.` : 'You have answered every question.'} Time left: <b>${fmtTime((e.endAt - Date.now()) / 1000)}</b>.</p>
+    ${left ? subjectGroups(e.qs, (id) => BY_ID.get(id).subject).map((g) => { const n = g.idxs.filter((gi) => !e.answers[gi]).length; return n ? `<p class="muted small" style="margin:.1rem 0">${esc(g.subject)}: ${n} not answered</p>` : ''; }).join('') : ''}
     <div class="row"><button class="grow" data-act="closeModal">Keep going</button><button class="danger grow" data-act="xFinal">Submit</button></div>`);
 }
 function startTimer() {
@@ -348,7 +379,7 @@ function submitExam() {
   }
   const breakdown = [...bySubject].map(([s, c]) => ({ subject: s, right: c.right, n: c.n }));
   S.outcome = { title: e.title, mode: e.mode, total: review.length, correct, seconds: used, timestamp: Date.now(), breakdown };
-  S.review = review; S.reviewFilter = 'all';
+  S.review = review; S.reviewFilter = 'all'; S.reviewSubj = null;
   const all = store.get('results', []);
   all.unshift(S.outcome);
   store.set('results', all.slice(0, 100));
@@ -370,13 +401,25 @@ function resultView() {
 function reviewView() {
   if (!S.review.length) return `${bar('Review', '#/')}<div class="page"><p>Nothing to review.</p></div>`;
   const f = S.reviewFilter;
-  const rows = S.review.map((r, i) => ({ ...r, n: i + 1 })).filter((r) =>
+  // Each question is numbered inside its own subject, and the subject chips switch between subjects.
+  const groups = subjectGroups(S.review, (r) => r.q.subject);
+  if (!groups.some((g) => g.subject === S.reviewSubj)) S.reviewSubj = groups[0].subject;
+  const numbered = S.review.map((r, gi) => ({ ...r, gi }));
+  groups.forEach((g) => g.idxs.forEach((gi, k) => { numbered[gi].n = k + 1; }));
+  const cur = groups.find((g) => g.subject === S.reviewSubj);
+  const rows = cur.idxs.map((gi) => numbered[gi]).filter((r) =>
     f === 'all' ? true : f === 'wrong' ? r.picked && !isRight(r.q, r.picked) : !r.picked);
+  const tabs = groups.length < 2 ? '' : `<div class="chips subtabs">${groups.map((g) => {
+    const right = g.idxs.filter((gi) => isRight(S.review[gi].q, S.review[gi].picked)).length;
+    return `<button class="chip" data-act="rSubj" data-v="${esc(g.subject)}" aria-pressed="${g.subject === S.reviewSubj}">${esc(g.subject)} <small>${right}/${g.idxs.length}</small></button>`;
+  }).join('')}</div>`;
   return `${bar('Review answers', '#/result')}<div class="page">
+    ${tabs}
+    ${numberRow(cur.idxs, -1, (gi) => !!S.review[gi].picked && isRight(S.review[gi].q, S.review[gi].picked), 'rJump', 'qrow')}
     ${chips([{ v: 'all', t: 'All' }, { v: 'wrong', t: 'Wrong' }, { v: 'none', t: 'Unanswered' }], (v) => v === f, 'rFilter')}
     ${rows.length ? rows.map((r) => {
       const right = String(r.q.answer || '').trim().toLowerCase()[0];
-      return `<div class="card"><div class="qmeta"><span>Q${r.n} · ${esc(r.q.subject)}</span><span>${!r.picked ? 'Not answered' : isRight(r.q, r.picked) ? '✓ Correct' : '✗ Wrong'}</span></div>
+      return `<div class="card" id="rv${r.gi}"><div class="qmeta"><span>${esc(r.q.subject)} · Q${r.n}</span><span>${!r.picked ? 'Not answered' : isRight(r.q, r.picked) ? '✓ Correct' : '✗ Wrong'}</span></div>
       ${r.q.section && r.q.section.trim() ? `<div class="section">${rich(r.q.section)}</div>` : ''}
       <div class="qtext" style="font-size:1rem">${rich(r.q.question)}</div>
       ${optionsOf(r.q).map((l) => `<div class="opt ${l === right ? 'right' : l === r.picked ? 'wrong' : ''}"><span class="l">${l.toUpperCase()}</span><span>${rich(r.q[l])}</span></div>`).join('')}
@@ -417,6 +460,7 @@ function route(keep) {
   }
   $app.innerHTML = html;
   window.scrollTo(0, keep === true ? y : 0);
+  centerCurrent();
 }
 function refreshExamSetupFooter() { // update summary/button without losing focus in the number inputs
   const tmp = document.createElement('div');
@@ -453,11 +497,24 @@ const ACTIONS = {
   xPrev: () => { S.exam.i = Math.max(0, S.exam.i - 1); store.set('exam', S.exam); keepTimerRender(); },
   xNext: () => { S.exam.i = Math.min(S.exam.qs.length - 1, S.exam.i + 1); store.set('exam', S.exam); keepTimerRender(); },
   xGrid: gridModal,
+  xSubj: (el) => {
+    const e = S.exam;
+    const g = subjectGroups(e.qs, (id) => BY_ID.get(id).subject).find((x) => x.subject === el.dataset.v);
+    if (!g) return;
+    e.i = (e.last && g.idxs.includes(e.last[g.subject])) ? e.last[g.subject] : g.idxs[0];
+    store.set('exam', e); keepTimerRender(); window.scrollTo(0, 0);
+  },
   xJump: (el) => { S.exam.i = Number(el.dataset.v); store.set('exam', S.exam); closeModal(); keepTimerRender(); },
   xSubmit: confirmSubmit,
   xFinal: submitExam,
   /* results */
   rFilter: (el) => { S.reviewFilter = el.dataset.v; route(true); },
+  rSubj: (el) => { S.reviewSubj = el.dataset.v; route(); },
+  rJump: (el) => {
+    S.reviewFilter = 'all'; route(true);
+    const t = document.getElementById('rv' + el.dataset.v);
+    if (t) t.scrollIntoView({ block: 'start' });
+  },
   openResult: (el) => {
     const o = store.get('results', [])[Number(el.dataset.v)];
     if (!o) return;

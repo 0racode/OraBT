@@ -264,10 +264,17 @@ fun LivePlayScreen(onBack: () -> Unit) {
 
     if (confirm) {
         val left = questions.count { answers[it.pos] == null }
+        val bySubject = subjectGroups(questions.map { it.subject }).map { g -> g.subject to g.idxs.count { answers[questions[it].pos] == null } }.filter { it.second > 0 }
         AlertDialog(
             onDismissRequest = { confirm = false },
             title = { Text("Submit your answers?") },
-            text = { Text(if (left > 0) "$left question(s) are not answered yet." else "You have answered every question.") },
+            text = {
+                Text(
+                    if (left > 0) "$left question(s) are not answered yet." +
+                        (if (bySubject.size > 1) "\n" + bySubject.joinToString("\n") { "${it.first}: ${it.second} not answered" } else "")
+                    else "You have answered every question.",
+                )
+            },
             confirmButton = { TextButton(onClick = { confirm = false; submitNow() }) { Text("Submit") } },
             dismissButton = { TextButton(onClick = { confirm = false }) { Text("Keep going") } },
         )
@@ -447,6 +454,14 @@ private fun LiveTest(
 ) {
     var index by remember { mutableIntStateOf(0) }
     val q = questions[index.coerceIn(0, questions.lastIndex)]
+    // Each subject has its own tab and its own number boxes, numbered from 1 inside the subject.
+    val groups = remember(questions) { subjectGroups(questions.map { it.subject }) }
+    val g = groups.firstOrNull { index in it.idxs } ?: groups.first()
+    val lastIn = remember { mutableMapOf<String, Int>() }
+    LaunchedEffect(index) { lastIn[g.subject] = index }
+    val isDone: (Int) -> Boolean = { answers[questions[it].pos] != null }
+    val k = g.idxs.indexOf(index)
+    val gAnswered = g.idxs.count(isDone)
     Scaffold(
         topBar = {
             Column {
@@ -455,25 +470,21 @@ private fun LiveTest(
                     Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Text("${answers.size}/${questions.size} answered", style = MaterialTheme.typography.labelLarge)
+                    Text(
+                        "$gAnswered/${g.idxs.size} answered" + if (groups.size > 1) " · ${answers.size}/${questions.size} in all" else "",
+                        style = MaterialTheme.typography.labelLarge,
+                    )
                     Text(
                         formatTime(remaining), fontWeight = FontWeight.Bold,
                         color = if (remaining < 60) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
                     )
                 }
-                LazyRow(
-                    Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    itemsIndexed(questions) { i, item ->
-                        FilterChip(
-                            selected = i == index,
-                            onClick = { index = i },
-                            label = { Text("${i + 1}", color = if (answers[item.pos] != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) },
-                        )
-                    }
-                }
+                SubjectTabs(groups, g.subject, isDone, { t -> index = lastIn[t.subject]?.takeIf { it in t.idxs } ?: t.idxs.first() })
+                SubjectNumberRow(g, index, isDone, { index = it })
+                Text(
+                    (if (groups.size > 1) "${g.subject} · " else "") + "Question ${k + 1} of ${g.idxs.size}",
+                    Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.labelMedium,
+                )
             }
         },
         bottomBar = {
@@ -506,6 +517,7 @@ private fun LiveTest(
 
 @Composable
 fun LiveResultsContent(r: LiveResults, onBack: () -> Unit) {
+    var subjectShown by remember { mutableStateOf("") }
     val pct = if (r.total > 0) r.correct * 100.0 / r.total else 0.0
     Scaffold(
         topBar = { BackBar(r.title.ifBlank { "Live test results" }, onBack) },
@@ -551,7 +563,14 @@ fun LiveResultsContent(r: LiveResults, onBack: () -> Unit) {
             }
             if (r.review.isNotEmpty()) {
                 item { Text("Corrections", style = MaterialTheme.typography.titleMedium) }
-                items(r.review) { item -> ReviewCard(item) }
+                // One subject at a time, numbered inside the subject. The chips show how many you got right in each.
+                val groups = subjectGroups(r.review.map { it.subject })
+                val shown = groups.firstOrNull { it.subject == subjectShown } ?: groups.first()
+                val right: (Int) -> Boolean = { r.review[it].picked?.firstOrNull() == r.review[it].answer.firstOrNull() }
+                if (groups.size > 1) {
+                    item { SubjectTabs(groups, shown.subject, right, { subjectShown = it.subject }, Modifier.padding(horizontal = 0.dp)) }
+                }
+                itemsIndexed(shown.idxs) { n, gi -> ReviewCard(r.review[gi], number = n + 1) }
             }
             item { Text("", Modifier.padding(8.dp)) }
         }
@@ -587,13 +606,13 @@ fun BoardRow(row: LiveBoardRow) {
 
 /** One question after the test: your pick, the correct option highlighted, and the explanation. */
 @Composable
-fun ReviewCard(item: LiveItem) {
+fun ReviewCard(item: LiveItem, number: Int? = null) {
     val correct = item.answer.firstOrNull()
     val picked = item.picked?.firstOrNull()
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                "Q${item.pos}" + if (item.subject.isNotBlank()) " · ${item.subject}" else "",
+                (if (item.subject.isNotBlank()) "${item.subject} · " else "") + "Q${number ?: item.pos}",
                 style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary,
             )
             if (item.section.isNotBlank()) {

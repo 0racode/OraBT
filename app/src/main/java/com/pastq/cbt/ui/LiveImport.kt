@@ -26,7 +26,19 @@ data class LiveImport(
     val minutes: Int?,
     val questions: List<ImportedQuestion>,
     val problems: List<String>,
-)
+) {
+    /** Subjects in the order they first appear, with how many questions each has. A blank subject counts as "Custom"; case and spacing do not make a new subject. */
+    val subjectCounts: List<Pair<String, Int>> by lazy {
+        val m = LinkedHashMap<String, Pair<String, Int>>()
+        for (q in questions) {
+            val label = q.subject.trim().ifEmpty { "Custom" }
+            val key = label.lowercase().replace(Regex("\\s+"), " ")
+            val old = m[key]
+            m[key] = (old?.first ?: label) to ((old?.second ?: 0) + 1)
+        }
+        m.values.toList()
+    }
+}
 
 /**
  * Reads live-test questions from a JSON or CSV file the admin picked.
@@ -79,8 +91,28 @@ object LiveImportParser {
                 if (m != null) {
                     if (m in 1..120) minutes = m else problems.add("Time ignored: it must be 1 to 120 minutes.")
                 }
-                (root["questions"] ?: root["items"]) as? JsonArray
-                    ?: throw IllegalArgumentException("Put the questions in a \"questions\" list.")
+                val groups = root["subjects"] as? JsonArray
+                if (groups != null) {
+                    // {"subjects": [{"name": "Maths", "questions": [...]}, ...]}: each group's name is the default subject of its questions.
+                    val flat = mutableListOf<JsonElement>()
+                    groups.forEachIndexed { gi, ge ->
+                        val go = ge as? JsonObject
+                        val name = prim(go?.get("name"))?.trim().orEmpty().ifEmpty { prim(go?.get("subject"))?.trim().orEmpty() }
+                        val qs = (go?.get("questions") ?: go?.get("items")) as? JsonArray
+                        if (go == null || qs == null) {
+                            problems.add("Subject ${gi + 1}: needs a name and a \"questions\" list.")
+                            return@forEachIndexed
+                        }
+                        qs.forEach { qe ->
+                            val qo = qe as? JsonObject
+                            flat.add(
+                                if (qo != null && name.isNotEmpty() && qo["subject"] == null) JsonObject(qo + ("subject" to JsonPrimitive(name))) else qe,
+                            )
+                        }
+                    }
+                    JsonArray(flat)
+                } else (root["questions"] ?: root["items"]) as? JsonArray
+                    ?: throw IllegalArgumentException("Put the questions in a \"questions\" list, or in a \"subjects\" list.")
             }
             else -> throw IllegalArgumentException("The file must be a list of questions or an object with a \"questions\" list.")
         }
@@ -232,6 +264,22 @@ object LiveImportParser {
               "a": "Verb", "b": "Adjective", "c": "Noun", "d": "Adverb",
               "answer": "c"
             }
+          ]
+        }
+    """.trimIndent()
+
+    /** Several subjects in one file (up to 4 per test): each subject has its own list. */
+    val SAMPLE_JSON_SUBJECTS = """
+        {
+          "title": "Mock Test 2",
+          "minutes": 60,
+          "subjects": [
+            { "name": "Mathematics", "questions": [
+              { "question": "Solve 2x + 3 = 11", "a": "3", "b": "4", "c": "5", "d": "7", "answer": "b" }
+            ] },
+            { "name": "English", "questions": [
+              { "question": "Which word is a noun?", "a": "run", "b": "quickly", "c": "goat", "d": "under", "answer": "c" }
+            ] }
           ]
         }
     """.trimIndent()

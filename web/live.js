@@ -228,6 +228,7 @@ function paintPlay(force) {
   const y = window.scrollY;
   $app.innerHTML = playHtml(p, screen);
   window.scrollTo(0, changedScreen ? 0 : y);
+  if (typeof centerCurrent === 'function') centerCurrent();
 }
 const centered = (inner) => `<div class="page center">${inner}</div>`;
 const spinner = '<div class="spinner" role="status" aria-label="Waiting"></div>';
@@ -299,17 +300,25 @@ function testHtml(p) {
   p.index = Math.min(Math.max(0, p.index), qs.length - 1);
   const q = qs[p.index];
   const picked = L.answers[q.pos];
+  const isDone = (gi) => !!L.answers[qs[gi].pos];
   const answered = qs.filter((x) => L.answers[x.pos]).length;
+  // Each subject has its own tab and its own number boxes (numbered from 1 inside the subject).
+  const groups = subjectGroups(qs, (x) => x.subject);
+  const g = groups.find((x) => x.idxs.includes(p.index)) || groups[0];
+  p.last = p.last || {}; p.last[g.subject] = p.index;
+  const k = g.idxs.indexOf(p.index);
+  const gAnswered = g.idxs.filter(isDone).length;
   const opts = ['a', 'b', 'c', 'd', 'e'].filter((l) => String(q[l] || '').trim()).map((l) =>
     `<button class="opt ${picked === l ? 'sel' : ''}" data-act="lPick" data-v="${l}" aria-pressed="${picked === l}"><span class="l">${l.toUpperCase()}</span><span>${rich(q[l])}</span></button>`).join('');
   const last = p.index === qs.length - 1;
   const title = (p.state && p.state.title) || 'Live test';
   return `<header class="bar"><h1>${esc(title)}</h1><span class="timer ${remainingSecs(p) < 60 ? 'low' : ''}" id="ltimer">${fmtTime(remainingSecs(p))}</span></header>
     <div class="page">
-      <div class="qmeta"><span>${answered}/${qs.length} answered</span><span>Question ${p.index + 1} of ${qs.length}</span></div>
-      <div class="qrow">${qs.map((x, i) => `<button class="${L.answers[x.pos] ? 'done' : ''} ${i === p.index ? 'cur' : ''}" data-act="lJump" data-v="${i}">${i + 1}</button>`).join('')}</div>
+      ${subjectTabs(groups, g.subject, isDone, 'lSubj')}
+      <div class="qmeta"><span>${gAnswered}/${g.idxs.length} answered${groups.length > 1 ? ` · ${answered}/${qs.length} in all` : ''}</span><span>Question ${k + 1} of ${g.idxs.length}</span></div>
+      ${numberRow(g.idxs, p.index, isDone, 'lJump', 'qrow')}
       ${q.section && q.section.trim() ? `<div class="section">${rich(q.section)}</div>` : ''}
-      ${q.subject ? `<p class="muted small">${esc(q.subject)}</p>` : ''}
+      ${groups.length > 1 || q.subject ? `<p class="muted small">${esc(g.subject)}</p>` : ''}
       <div class="qtext">${rich(q.question)}</div>${pictures(q.image)}${opts}
       ${p.error ? `<p class="note bad">${esc(p.error)}</p>` : ''}
     </div>
@@ -319,10 +328,10 @@ function testHtml(p) {
     </div>${last ? '' : `<button class="ghost" data-act="lAsk"${p.submitting ? ' disabled' : ''}>Submit now</button>`}</div>`;
 }
 
-function reviewCard(item) {
+function reviewCard(item, n) {
   const correct = String(item.answer || '').trim().toLowerCase()[0];
   const picked = item.picked ? String(item.picked).toLowerCase()[0] : null;
-  return `<div class="card"><div class="qmeta"><span>Q${item.pos}${item.subject ? ' · ' + esc(item.subject) : ''}</span></div>
+  return `<div class="card"><div class="qmeta"><span>${item.subject ? esc(item.subject) + ' · ' : ''}Q${n || item.pos}</span></div>
     ${item.section && item.section.trim() ? `<div class="section">${rich(item.section)}</div>` : ''}
     <div class="qtext" style="font-size:1rem">${rich(item.question)}</div>${pictures(item.image)}
     ${['a', 'b', 'c', 'd', 'e'].filter((l) => String(item[l] || '').trim()).map((l) => {
@@ -336,6 +345,17 @@ function boardRow(r) {
   return `<div class="card row" style="${r.you ? 'border-color:var(--brand);background:var(--brand-soft)' : ''}">
     <b>#${r.rank}</b><span class="grow">${esc(r.name)}${r.you ? ' (you)' : ''}${r.left ? ' (left app)' : ''}<br><span class="muted small">${fmtTime(r.seconds)}</span></span><b>${r.correct}/${r.total}</b></div>`;
 }
+// Corrections: one subject at a time, numbered inside the subject, with a tab (and score) per subject.
+function correctionsHtml(review) {
+  const groups = subjectGroups(review, (x) => x.subject);
+  const sel = L.p && L.p.revSubj;
+  const g = groups.find((x) => x.subject === sel) || groups[0];
+  const right = (gi) => review[gi].picked && String(review[gi].picked).toLowerCase()[0] === String(review[gi].answer || '').trim().toLowerCase()[0];
+  const tabs = groups.length < 2 ? '' : `<div class="chips subtabs">${groups.map((x) =>
+    `<button class="chip" data-act="lRevSubj" data-v="${esc(x.subject)}" aria-pressed="${x.subject === g.subject}">${esc(x.subject)} <small>${x.idxs.filter(right).length}/${x.idxs.length}</small></button>`).join('')}</div>`;
+  const boxes = numberRow(g.idxs, -1, right, 'lRevJump', 'qrow');
+  return `<h2>Corrections</h2>${tabs}${boxes}${g.idxs.map((gi, k) => `<div id="lrv${gi}">${reviewCard(review[gi], k + 1)}</div>`).join('')}`;
+}
 function resultsHtml(r) {
   const pc = r.total ? (r.correct * 100 / r.total).toFixed(1) : '0.0';
   return `${bar(r.title || 'Live test results', '#/live')}<div class="page">
@@ -346,7 +366,7 @@ function resultsHtml(r) {
          <p class="muted">Time used: ${fmtTime(r.seconds)}</p>`
       : '<p><b>You did not submit answers before the session ended.</b></p>'}</div>
     ${r.board && r.board.length ? `<h2>Scoreboard</h2>${r.board.map(boardRow).join('')}` : ''}
-    ${r.review && r.review.length ? `<h2>Corrections</h2>${r.review.map(reviewCard).join('')}` : ''}
+    ${r.review && r.review.length ? correctionsHtml(r.review) : ''}
     <button class="primary full" style="margin-top:1rem" data-act="${r.final ? 'lLeaveHome' : 'go'}" data-to="#/">${r.final ? 'Done' : 'Close for now'}</button></div>`;
 }
 
@@ -655,11 +675,22 @@ const LIVE_ACTIONS = {
   lRules: () => { L.p.rulesOk = true; paintPlay(true); },
   lPick: (el) => { const q = L.p.questions[L.p.index]; L.answers[q.pos] = el.dataset.v; saveAnswers(); paintPlay(true); },
   lJump: (el) => { L.p.index = Number(el.dataset.v); paintPlay(true); window.scrollTo(0, 0); },
+  lSubj: (el) => {
+    const qs = L.p.questions;
+    const g = subjectGroups(qs, (x) => x.subject).find((x) => x.subject === el.dataset.v);
+    if (!g) return;
+    const back = L.p.last && L.p.last[g.subject];
+    L.p.index = g.idxs.includes(back) ? back : g.idxs[0];
+    paintPlay(true); window.scrollTo(0, 0);
+  },
+  lRevSubj: (el) => { L.p.revSubj = el.dataset.v; paintPlay(true); window.scrollTo(0, 0); },
+  lRevJump: (el) => { const t = document.getElementById('lrv' + el.dataset.v); if (t) t.scrollIntoView({ block: 'start' }); },
   lPrev: () => { L.p.index--; paintPlay(true); window.scrollTo(0, 0); },
   lNext: () => { L.p.index++; paintPlay(true); window.scrollTo(0, 0); },
   lAsk: () => {
     const left = L.p.questions.filter((q) => !L.answers[q.pos]).length;
-    modal(`<h2 style="margin-top:0">Submit your answers?</h2><p>${left ? `${left} question${left === 1 ? ' is' : 's are'} not answered yet.` : 'You have answered every question.'}</p>
+    const per = left ? subjectGroups(L.p.questions, (x) => x.subject).map((g) => { const n = g.idxs.filter((gi) => !L.answers[L.p.questions[gi].pos]).length; return n && subjectGroups(L.p.questions, (x) => x.subject).length > 1 ? `<p class="muted small" style="margin:.1rem 0">${esc(g.subject)}: ${n} not answered</p>` : ''; }).join('') : '';
+    modal(`<h2 style="margin-top:0">Submit your answers?</h2><p>${left ? `${left} question${left === 1 ? ' is' : 's are'} not answered yet.` : 'You have answered every question.'}</p>${per}
       <div class="row"><button class="grow" data-act="closeModal">Keep going</button><button class="primary grow" data-act="lSubmit">Submit</button></div>`);
   },
   lSubmit: submitNow,

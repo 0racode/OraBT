@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -64,154 +65,58 @@ fun PracticeScreen(repo: Repository, onBack: () -> Unit) {
             vm.questions.isEmpty() -> Column(Modifier.padding(pad).padding(24.dp)) {
                 Text("No questions match that filter. Go back and choose a different type or year.")
             }
-            else -> Column(Modifier.padding(pad).padding(16.dp).fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                    Text("Question ${vm.index + 1} of ${vm.questions.size}", style = MaterialTheme.typography.labelLarge)
-                    QuestionCard(
-                        q = vm.questions[vm.index],
-                        picked = vm.picked[vm.index],
-                        showAnswer = true,
-                        onPick = vm::pick,
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
-                }
-                Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedButton(
-                        onClick = { vm.index -= 1 }, enabled = vm.index > 0, modifier = Modifier.weight(1f),
-                    ) { Text("Previous") }
-                    Button(
-                        onClick = { vm.index += 1 }, enabled = vm.index < vm.questions.lastIndex, modifier = Modifier.weight(1f),
-                    ) { Text("Next") }
-                }
-            }
-        }
-    }
-}
-
-/** Light-weight numbered cell for the question jump grid (cheap enough for 180+ questions). */
-@Composable
-private fun NumberCell(n: Int, current: Boolean, answered: Boolean, onClick: () -> Unit) {
-    val cs = MaterialTheme.colorScheme
-    // answered = solid fill; not answered = outlined in the warning colour so skipped questions stand out
-    val bg = when { current -> cs.primary; answered -> cs.tertiary; else -> androidx.compose.ui.graphics.Color.Transparent }
-    val fg = when { current -> cs.onPrimary; answered -> cs.onTertiary; else -> cs.error }
-    val shape = RoundedCornerShape(8.dp)
-    Box(
-        Modifier.size(38.dp).clip(shape).background(bg)
-            .then(if (!answered && !current) Modifier.border(1.5.dp, cs.error, shape) else Modifier)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) { Text("$n", color = fg, style = MaterialTheme.typography.labelMedium, fontWeight = if (answered || current) FontWeight.Bold else FontWeight.Normal) }
-}
-
-@Composable
-private fun LegendDot(color: androidx.compose.ui.graphics.Color, outlined: Boolean, label: String) {
-    val shape = RoundedCornerShape(4.dp)
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Box(Modifier.size(14.dp).clip(shape).then(if (outlined) Modifier.border(1.5.dp, color, shape) else Modifier.background(color)))
-        Text(label, style = MaterialTheme.typography.labelSmall)
-    }
-}
-
-@Composable
-fun ExamScreen(repo: Repository, onFinished: () -> Unit) {
-    val vm: ExamViewModel = viewModel(factory = viewModelFactory { initializer { ExamViewModel(repo) } })
-    val ctx = androidx.compose.ui.platform.LocalContext.current
-    androidx.compose.runtime.LaunchedEffect(vm.questions) { QuestionImages.prefetch(ctx, vm.questions.map { it.image }) }
-    var confirm by remember { mutableStateOf(false) }
-
-    LaunchedEffect(vm.finished) { if (vm.finished) onFinished() }
-
-    // Timed exams are closed when the student leaves the app: the answers given so far are submitted and the exam cannot be resumed.
-    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
-    val hostActivity = run {
-        var c: android.content.Context? = ctx
-        while (c is android.content.ContextWrapper && c !is android.app.Activity) c = c.baseContext
-        c as? android.app.Activity
-    }
-    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
-        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-            if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP && !vm.loading && vm.questions.isNotEmpty() &&
-                !vm.finished && hostActivity?.isChangingConfigurations != true
-            ) {
-                Session.leftExam = true
-                vm.submit()
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-
-    if (confirm) {
-        val unanswered = vm.questions.size - vm.answers.size
-        AlertDialog(
-            onDismissRequest = { confirm = false },
-            title = { Text("Submit exam?") },
-            text = { Text(if (unanswered > 0) "You have $unanswered unanswered question(s)." else "You have answered every question.") },
-            confirmButton = { TextButton(onClick = { confirm = false; vm.submit() }) { Text("Submit") } },
-            dismissButton = { TextButton(onClick = { confirm = false }) { Text("Keep going") } },
-        )
-    }
-
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        formatTime(vm.remaining),
-                        color = if (vm.remaining < 300) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-                    )
-                },
-                actions = { TextButton(onClick = { confirm = true }) { Text("Submit") } },
-            )
-        },
-    ) { pad ->
-        when {
-            vm.loading -> Column(Modifier.fillMaxSize().padding(pad), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                CircularProgressIndicator()
-            }
-            vm.questions.isEmpty() -> Column(Modifier.padding(pad).padding(24.dp)) { Text("No questions could be loaded.") }
-            else -> Column(Modifier.padding(pad).padding(16.dp).fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                    Text(
-                        "Question ${vm.index + 1} of ${vm.questions.size} · answered ${vm.answers.size}",
-                        style = MaterialTheme.typography.labelLarge,
-                    )
-                    QuestionCard(
-                        q = vm.questions[vm.index],
-                        picked = vm.answers[vm.index],
-                        showAnswer = false,
-                        onPick = vm::select,
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
-                    Text("Jump to", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 16.dp))
-                    Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        LegendDot(MaterialTheme.colorScheme.tertiary, false, "Answered (${vm.answers.size})")
-                        LegendDot(MaterialTheme.colorScheme.error, true, "Not answered (${vm.questions.size - vm.answers.size})")
-                    }
-                    if (vm.answers.size < vm.questions.size) {
-                        TextButton(onClick = {
-                            val n = vm.questions.size
-                            val next = (1..n).map { (vm.index + it) % n }.firstOrNull { vm.answers[it] == null }
-                            if (next != null) vm.index = next
-                        }) { Text("Go to next unanswered") }
-                    }
-                    // Grouped by subject so UTME's four subjects are easy to navigate.
-                    val subjects = vm.questions.map { it.subject }.distinct()
-                    subjects.forEach { subject ->
-                        Text(subject, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 8.dp, bottom = 4.dp))
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            vm.questions.forEachIndexed { i, q ->
-                                if (q.subject == subject) {
-                                    NumberCell(i + 1, current = i == vm.index, answered = vm.answers[i] != null) { vm.index = i }
+            else -> {
+                // Each subject has its own tab and its own number boxes, numbered from 1 inside the subject.
+                val groups = remember(vm.questions) { subjectGroups(vm.questions.map { it.subject }) }
+                val g = groups.firstOrNull { vm.index in it.idxs } ?: groups.first()
+                val lastIn = remember { mutableMapOf<String, Int>() }
+                LaunchedEffect(vm.index) { lastIn[g.subject] = vm.index }
+                val isDone: (Int) -> Boolean = { vm.answers[it] != null }
+                val k = g.idxs.indexOf(vm.index)
+                val gAnswered = g.idxs.count(isDone)
+                Column(Modifier.padding(pad).fillMaxSize()) {
+                    SubjectTabs(groups, g.subject, isDone, { t -> vm.index = lastIn[t.subject]?.takeIf { it in t.idxs } ?: t.idxs.first() })
+                    Column(Modifier.padding(16.dp).fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
+                        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                            Text(
+                                (if (groups.size > 1) "${g.subject} · " else "") + "Question ${k + 1} of ${g.idxs.size} · answered $gAnswered/${g.idxs.size}" +
+                                    (if (groups.size > 1) " (${vm.answers.size}/${vm.questions.size} in all)" else ""),
+                                style = MaterialTheme.typography.labelLarge,
+                            )
+                            QuestionCard(
+                                q = vm.questions[vm.index],
+                                picked = vm.answers[vm.index],
+                                showAnswer = false,
+                                onPick = vm::select,
+                                modifier = Modifier.padding(top = 8.dp),
+                            )
+                            Text(if (groups.size > 1) "Jump to (${g.subject})" else "Jump to", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 16.dp))
+                            Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                LegendDot(MaterialTheme.colorScheme.tertiary, false, "Answered ($gAnswered)")
+                                LegendDot(MaterialTheme.colorScheme.error, true, "Not answered (${g.idxs.size - gAnswered})")
+                            }
+                            if (gAnswered < g.idxs.size) {
+                                TextButton(onClick = {
+                                    val n = g.idxs.size
+                                    val next = (1..n).map { g.idxs[(k + it) % n] }.firstOrNull { !isDone(it) }
+                                    if (next != null) vm.index = next
+                                }) { Text("Go to next unanswered") }
+                            }
+                            FlowRow(
+                                Modifier.padding(top = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                g.idxs.forEachIndexed { n, gi ->
+                                    NumberCell(n + 1, current = gi == vm.index, answered = isDone(gi)) { vm.index = gi }
                                 }
                             }
                         }
+                        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            OutlinedButton(onClick = { vm.index -= 1 }, enabled = vm.index > 0, modifier = Modifier.weight(1f)) { Text("Previous") }
+                            Button(onClick = { vm.index += 1 }, enabled = vm.index < vm.questions.lastIndex, modifier = Modifier.weight(1f)) { Text("Next") }
+                        }
                     }
-                }
-                Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedButton(onClick = { vm.index -= 1 }, enabled = vm.index > 0, modifier = Modifier.weight(1f)) { Text("Previous") }
-                    Button(onClick = { vm.index += 1 }, enabled = vm.index < vm.questions.lastIndex, modifier = Modifier.weight(1f)) { Text("Next") }
                 }
             }
         }
@@ -223,6 +128,7 @@ fun ResultScreen(onHome: () -> Unit, onAccount: () -> Unit) {
     val scoreStatus by Session.scoreStatus.collectAsStateWithLifecycle()
     val outcome = Session.outcome
     val review = Session.review
+    var subjectShown by remember { mutableStateOf("") }
     Scaffold(
         topBar = { TopAppBar(title = { Text("Result") }) },
         bottomBar = {
@@ -287,9 +193,23 @@ fun ResultScreen(onHome: () -> Unit, onAccount: () -> Unit) {
                 }
             }
             item { Text("Review", style = MaterialTheme.typography.titleMedium) }
-            items(review) { item ->
-                QuestionCard(q = item.q, picked = item.picked ?: item.q.answer.firstOrNull(), showAnswer = true, onPick = {})
-                if (item.picked == null) Text("Not answered", color = MaterialTheme.colorScheme.error)
+            // One subject at a time, numbered inside the subject. The chips show how many you got right in each.
+            val groups = subjectGroups(review.map { it.q.subject })
+            if (groups.isNotEmpty()) {
+                val shown = groups.firstOrNull { it.subject == subjectShown } ?: groups.first()
+                val right: (Int) -> Boolean = { review[it].picked != null && review[it].picked == review[it].q.answer.firstOrNull() }
+                if (groups.size > 1) {
+                    item { SubjectTabs(groups, shown.subject, right, { subjectShown = it.subject }) }
+                }
+                itemsIndexed(shown.idxs) { n, gi ->
+                    val item = review[gi]
+                    Text(
+                        (if (groups.size > 1) "${shown.subject} · " else "") + "Question ${n + 1} of ${shown.idxs.size}",
+                        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary,
+                    )
+                    QuestionCard(q = item.q, picked = item.picked ?: item.q.answer.firstOrNull(), showAnswer = true, onPick = {})
+                    if (item.picked == null) Text("Not answered", color = MaterialTheme.colorScheme.error)
+                }
             }
         }
     }

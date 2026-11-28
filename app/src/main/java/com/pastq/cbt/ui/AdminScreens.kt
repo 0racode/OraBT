@@ -329,6 +329,9 @@ private fun RequestsDialog(session: AdminSession, onClose: () -> Unit) {
 
 private const val MAX_TEST_SUBJECTS = 4
 
+/** Same subject name rule as the test itself: blank is "Custom", and case or spacing differences do not count. */
+private fun importSubjectKey(s: String) = s.ifBlank { "Custom" }.trim().lowercase().replace(Regex("\\s+"), " ")
+
 private data class PasteBlock(val subject: String = "", val text: String = "")
 
 private data class ManualDraft(
@@ -456,6 +459,12 @@ fun AdminCreateScreen(repo: Repository, editId: String? = null, onBack: () -> Un
     val saveSampleJson = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { writeSample(it) }
 
     importPreview?.let { p ->
+        // A test holds up to 4 subjects and 200 questions in all, counting what is already on this page.
+        val existingKeys = (picks.filter { (it.value.toIntOrNull() ?: 0) > 0 }.keys + manual.map { it.subject })
+            .map { importSubjectKey(it) }.toSet()
+        val mergedSubjects = existingKeys + p.subjectCounts.map { importSubjectKey(it.first) }
+        val existingTotal = picks.values.sumOf { it.toIntOrNull() ?: 0 } + manual.size
+        val importFits = mergedSubjects.size <= MAX_TEST_SUBJECTS && existingTotal + p.questions.size <= 200
         AlertDialog(
             onDismissRequest = { importPreview = null },
             title = { Text("Import from file") },
@@ -464,6 +473,19 @@ fun AdminCreateScreen(repo: Repository, editId: String? = null, onBack: () -> Un
                     Text("${p.questions.size} question(s) ready to add" + if (p.problems.isNotEmpty()) ", ${p.problems.size} skipped." else ".")
                     p.title?.let { Text("Title from file: $it", style = MaterialTheme.typography.bodySmall) }
                     p.minutes?.let { Text("Time from file: $it minutes", style = MaterialTheme.typography.bodySmall) }
+                    if (p.questions.isNotEmpty()) {
+                        Text(
+                            "Subjects: " + p.subjectCounts.joinToString(", ") { "${it.first} (${it.second})" },
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    if (!importFits) {
+                        Text(
+                            if (mergedSubjects.size > MAX_TEST_SUBJECTS) "With the subjects already on this page that makes ${mergedSubjects.size} subjects. A test can have at most $MAX_TEST_SUBJECTS."
+                            else "That would make ${existingTotal + p.questions.size} questions. A test holds 200 at most.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
+                        )
+                    }
                     p.problems.take(8).forEach { Text("• $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
                     if (p.problems.size > 8) Text("…and ${p.problems.size - 8} more skipped.", style = MaterialTheme.typography.bodySmall)
                     Text(
@@ -474,7 +496,7 @@ fun AdminCreateScreen(repo: Repository, editId: String? = null, onBack: () -> Un
             },
             confirmButton = {
                 TextButton(
-                    enabled = p.questions.isNotEmpty(),
+                    enabled = p.questions.isNotEmpty() && importFits,
                     onClick = {
                         manual.addAll(p.questions.map {
                             ManualDraft(
@@ -500,7 +522,7 @@ fun AdminCreateScreen(repo: Repository, editId: String? = null, onBack: () -> Un
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "Use a .csv or .json file with one entry per question. Every question needs the question text, four options (a, b, c, d) and the correct answer (a, b, c or d). Optional: subject, explanation, and section (a passage or instructions).",
+                        "Use a .csv or .json file with one entry per question. Every question needs the question text, four options (a, b, c, d) and the correct answer (a, b, c or d). Optional: subject, explanation, and section (a passage or instructions). One file can hold up to $MAX_TEST_SUBJECTS subjects: fill the subject column (CSV) or the subject of each question (JSON). They all share one time.",
                         style = MaterialTheme.typography.bodySmall,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -515,10 +537,12 @@ fun AdminCreateScreen(repo: Repository, editId: String? = null, onBack: () -> Un
                     Text(LiveImportParser.SAMPLE_CSV, fontFamily = mono, style = MaterialTheme.typography.labelSmall)
                     Text("JSON", style = MaterialTheme.typography.titleSmall)
                     Text(
-                        "A list of questions, or an object with title, minutes (1 to 120), subject and a questions list. Options can be a, b, c, d or one options list. The answer can also be 1 to 4.",
+                        "A list of questions, or an object with title, minutes (1 to 120), subject and a questions list. For several subjects, give each question its own subject, or use a \"subjects\" list where every subject has a name and its own questions list (see the second JSON example). Options can be a, b, c, d or one options list. The answer can also be 1 to 4.",
                         style = MaterialTheme.typography.bodySmall,
                     )
                     Text(LiveImportParser.SAMPLE_JSON, fontFamily = mono, style = MaterialTheme.typography.labelSmall)
+                    Text("JSON with a list for each subject", style = MaterialTheme.typography.titleSmall)
+                    Text(LiveImportParser.SAMPLE_JSON_SUBJECTS, fontFamily = mono, style = MaterialTheme.typography.labelSmall)
                     Text(
                         "Text can use <b>, <i>, <u> and &nbsp; formatting. A test can hold up to 200 questions. Rows with a problem are skipped and listed before anything is added.",
                         style = MaterialTheme.typography.bodySmall,
