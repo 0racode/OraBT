@@ -91,7 +91,7 @@ fun LiveJoinScreen(onBack: () -> Unit, onJoined: () -> Unit, onAdmin: () -> Unit
                     },
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text(if (busy) "Joining..." else "Join session") }
-                TextButton(onClick = onAdmin, modifier = Modifier.fillMaxWidth()) { Text("I'm the admin") }
+                TextButton(onClick = onAdmin, modifier = Modifier.fillMaxWidth()) { Text("Admin / teacher sign in") }
             }
         },
     ) { pad ->

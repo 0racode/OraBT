@@ -30,6 +30,7 @@ import com.pastq.cbt.ui.AdminCreateScreen
 import com.pastq.cbt.ui.AdminDisputedScreen
 import com.pastq.cbt.ui.AdminHomeScreen
 import com.pastq.cbt.ui.AdminLoginScreen
+import com.pastq.cbt.ui.AdminTeachersScreen
 import com.pastq.cbt.ui.AdminResultsScreen
 import com.pastq.cbt.ui.LiveJoinScreen
 import com.pastq.cbt.ui.LivePlayScreen
@@ -118,6 +119,7 @@ class MainActivity : ComponentActivity() {
                                 onEdit = { nav.navigate("adminEdit/$it") },
                                 onResults = { nav.navigate("adminResults/$it") },
                                 onDisputed = { nav.navigate("adminDisputed") },
+                                onTeachers = { nav.navigate("adminTeachers") },
                             )
                         }
                         composable("adminCreate") {
@@ -133,6 +135,7 @@ class MainActivity : ComponentActivity() {
                             AdminResultsScreen(entry.arguments?.getString("id").orEmpty(), onBack = { nav.popBackStack() })
                         }
                         composable("adminDisputed") { AdminDisputedScreen(onBack = { nav.popBackStack() }) }
+                        composable("adminTeachers") { AdminTeachersScreen(onBack = { nav.popBackStack() }) }
                         composable("practiceSetup") {
                             PracticeSetupScreen(repo, onStart = { nav.navigate("practice") }, onBack = { nav.popBackStack() })
                         }

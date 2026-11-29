@@ -17,10 +17,23 @@ data class AuthRequest(
     val last_name: String? = null,
     val old_password: String? = null,
     val new_password: String? = null,
+    val org_name: String? = null,
+    val phone: String? = null,
+    val reason: String? = null,
 )
 
 @Serializable
-data class Profile(val email: String = "", val first_name: String = "", val last_name: String = "")
+data class Profile(val email: String = "", val first_name: String = "", val last_name: String = "", val role: String = "student")
+
+/** A person's latest request to become a teacher. [status] is pending, approved, rejected or revoked. */
+@Serializable
+data class TeacherRequestInfo(
+    val org_name: String = "",
+    val status: String = "",
+    val decision_note: String = "",
+    val created_at: String? = null,
+    val decided_at: String? = null,
+)
 
 @Serializable
 data class AuthReply(
@@ -28,6 +41,10 @@ data class AuthReply(
     val profile: Profile? = null,
     val ok: Boolean? = null,
     val error: String? = null,
+    /** Only in the teacher_status reply: "student" or "teacher", the latest request, and when a new one may be sent. */
+    val role: String? = null,
+    val request: TeacherRequestInfo? = null,
+    val reapply_after: String? = null,
 )
 
 @Serializable

@@ -42,6 +42,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pastq.cbt.data.AuthManager
+import com.pastq.cbt.data.AuthReply
 import com.pastq.cbt.data.LeaderRow
 import com.pastq.cbt.data.Repository
 import com.pastq.cbt.data.friendlyMessage
@@ -197,10 +198,114 @@ private fun SignedInContent(account: AuthManager.Account, onBack: () -> Unit) {
 
             message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
 
+            TeacherSection(account)
+
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 8.dp)) {
                 OutlinedButton(onClick = { scope.launch { AuthManager.signOut(); onBack() } }) { Text("Sign out") }
                 TextButton(onClick = { confirmDelete = true }) { Text("Delete account", color = MaterialTheme.colorScheme.error) }
             }
+        }
+    }
+}
+
+/** Ask the admin for teacher access, see where the request stands, or find out that it was approved. */
+@Composable
+private fun TeacherSection(account: AuthManager.Account) {
+    var status by remember { mutableStateOf<AuthReply?>(null) }
+    var loaded by remember { mutableStateOf(false) }
+    var reload by remember { mutableStateOf(0) }
+    var showForm by remember { mutableStateOf(false) }
+    var org by remember { mutableStateOf("") }
+    var phone by remember { mutableStateOf("") }
+    var reason by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var info by remember { mutableStateOf<String?>(null) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(reload) {
+        status = AuthManager.teacherStatus()
+        loaded = true
+    }
+
+    val req = status?.request
+    val state = req?.status
+    val wait = parseIsoUtc(status?.reapply_after)?.takeIf { it > System.currentTimeMillis() }
+
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Teacher access", style = MaterialTheme.typography.titleMedium)
+            when {
+                account.isTeacher -> Text(
+                    "You are an approved teacher. Open Live tests, tap \"Admin / teacher sign in\" and continue as teacher to run tests for your own students. You only see your own tests.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                !loaded -> Text("Checking...", style = MaterialTheme.typography.bodySmall)
+                state == "pending" -> {
+                    Text("Your request for ${req?.org_name.orEmpty()} is waiting for the admin.", style = MaterialTheme.typography.bodyMedium)
+                    TextButton(
+                        enabled = !busy,
+                        onClick = {
+                            scope.launch {
+                                busy = true
+                                problem = AuthManager.cancelTeacherRequest()
+                                busy = false
+                                info = null
+                                reload++
+                            }
+                        },
+                    ) { Text("Cancel my request") }
+                }
+                else -> {
+                    when (state) {
+                        "rejected" -> Text("Your last request was not approved.", style = MaterialTheme.typography.bodyMedium)
+                        "revoked" -> Text("Your teacher access was removed.", style = MaterialTheme.typography.bodyMedium)
+                        else -> Text(
+                            "Want to run live tests for your own students? Ask the admin for teacher access. You will only see tests you make yourself.",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                    val note = req?.decision_note.orEmpty()
+                    if (note.isNotBlank()) Text("Note from the admin: $note", style = MaterialTheme.typography.bodySmall)
+                    if (wait != null) {
+                        Text("You can ask again after ${formatWhen(wait)}.", style = MaterialTheme.typography.bodySmall)
+                    } else if (!showForm) {
+                        Button(onClick = { showForm = true; info = null; problem = null }) { Text("Become a teacher") }
+                    } else {
+                        OutlinedTextField(org, { org = it.take(120) }, label = { Text("School or organisation") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(
+                            phone, { phone = it.take(30) }, label = { Text("Phone number (optional)") }, singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), modifier = Modifier.fillMaxWidth(),
+                        )
+                        OutlinedTextField(
+                            reason, { reason = it.take(600) }, label = { Text("Why do you want to be a teacher?") },
+                            minLines = 3, modifier = Modifier.fillMaxWidth(),
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                enabled = !busy && org.trim().length >= 2 && reason.trim().length >= 10,
+                                onClick = {
+                                    scope.launch {
+                                        busy = true; problem = null
+                                        val err = AuthManager.requestTeacher(org.trim(), phone.trim(), reason.trim())
+                                        busy = false
+                                        if (err == null) {
+                                            showForm = false
+                                            info = "Request sent. The admin will look at it."
+                                            reload++
+                                        } else {
+                                            problem = err
+                                        }
+                                    }
+                                },
+                            ) { Text(if (busy) "Sending..." else "Send request") }
+                            TextButton(onClick = { showForm = false }) { Text("Cancel") }
+                        }
+                    }
+                }
+            }
+            info?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+            problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         }
     }
 }

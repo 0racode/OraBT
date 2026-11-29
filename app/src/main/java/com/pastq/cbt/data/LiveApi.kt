@@ -129,7 +129,7 @@ data class JoinRequest(val player_id: String = "", val name: String = "", val ki
 data class AdminRequests(val status: String = "", val requests: List<JoinRequest> = emptyList())
 
 @Serializable
-data class AdminToken(val token: String = "")
+data class AdminToken(val token: String = "", val role: String = "admin")
 
 @Serializable
 data class AdminSession(
@@ -156,10 +156,25 @@ data class AdminSession(
     val ends_at: String? = null,
     /** Open-window test: minutes the test stays open (no admin Start); null for a normal test. */
     val open_window_min: Int? = null,
+    /** Name of the teacher who made the test; null for the main admin's own tests. */
+    val owner: String? = null,
+)
+
+/** [role] is "admin" for the main admin and "teacher" for an approved teacher; [pending_teachers] counts requests waiting for the main admin. */
+@Serializable
+data class AdminSessions(val sessions: List<AdminSession> = emptyList(), val role: String = "admin", val pending_teachers: Int = 0)
+
+@Serializable
+data class TeacherRequestRow(
+    val id: String = "", val name: String = "", val email: String = "", val org_name: String = "",
+    val phone: String = "", val reason: String = "", val created_at: String? = null,
 )
 
 @Serializable
-data class AdminSessions(val sessions: List<AdminSession> = emptyList())
+data class TeacherRow(val account_id: String = "", val name: String = "", val email: String = "", val org_name: String = "", val tests: Int = 0)
+
+@Serializable
+data class TeacherAdminData(val pending: List<TeacherRequestRow> = emptyList(), val teachers: List<TeacherRow> = emptyList())
 
 @Serializable
 data class AdminResults(
@@ -269,6 +284,10 @@ object LiveManager {
     private val _admin = MutableStateFlow<String?>(null)
     val admin: StateFlow<String?> = _admin
 
+    /** "admin" for the main admin, "teacher" for an approved teacher (who only sees their own tests). */
+    private val _adminRole = MutableStateFlow("admin")
+    val adminRole: StateFlow<String> = _adminRole
+
     /** Answers picked so far in the running test (position -> letter). Kept while the app is open. */
     val answers = MutableStateFlow<Map<Int, Char>>(emptyMap())
 
@@ -309,7 +328,7 @@ object LiveManager {
         }
     }
 
-    fun signOutAdmin() { _admin.value = null }
+    fun signOutAdmin() { _admin.value = null; _adminRole.value = "admin" }
 
     private suspend fun call(body: JsonObject, admin: Boolean): JsonObject {
         val key = BuildConfig.SUPABASE_KEY
@@ -397,8 +416,24 @@ object LiveManager {
     // ----- admin -----
     suspend fun adminLogin(login: String, password: String): Result<Unit> = runCatching {
         val r: AdminToken = request("admin_login") { put("login", login); put("password", password) }
+        _adminRole.value = r.role
         _admin.value = r.token
     }
+
+    /** An approved teacher opens the admin tools with their own PastQ account instead of the admin password. */
+    suspend fun teacherLogin(): Result<Unit> = runCatching {
+        val account = AuthManager.token ?: error("Please sign in to your account first.")
+        val r: AdminToken = request("teacher_login") { put("account_token", account) }
+        _adminRole.value = r.role
+        _admin.value = r.token
+    }
+
+    // ----- main admin only: teacher requests -----
+    suspend fun adminTeachers(): TeacherAdminData = request("admin_teacher_requests", true)
+    suspend fun adminTeacherDecide(id: String, approve: Boolean, note: String): JsonObject =
+        request("admin_teacher_decide", true) { put("id", id); put("approve", approve); put("note", note) }
+    suspend fun adminTeacherRevoke(accountId: String): JsonObject =
+        request("admin_teacher_revoke", true) { put("account_id", accountId) }
 
     suspend fun adminList(): AdminSessions = request("admin_list", true)
 
