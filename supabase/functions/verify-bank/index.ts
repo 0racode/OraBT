@@ -6,11 +6,12 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 // Questions that have a picture (diagram, graph) are sent to the AI together with the picture.
 // Most questions have 4 options (a-d); NECO-style ones can have a 5th (e), sent only when present.
 //
-// Gemini does the work first. When Gemini is out of free requests (or down), a second AI (Groq) takes over for
-// text-only questions. Groq can only CONFIRM a key: if it agrees, the question is marked ok; if it disagrees or is
-// unsure, the question stays unchecked so Gemini (the stronger checker, which sees pictures) gives the final verdict.
-// Groq's attempts are remembered in pastq_groq_tried so it never asks about the same question twice.
-// A third AI (GitHub Models, free with a GitHub token) works the same way after Groq; its attempts are in pastq_openai_tried.
+// Three stages, each with its own free daily allowance, tried in this order:
+//   1. Gemini main model: full verdicts (ok / disputed / unverifiable), sees pictures.
+//   2. Gemini backup models (own free quota): only CONFIRM keys they agree with; the rest stays unchecked for stage 1.
+//   3. Groq models (own free token limits, text only): same confirm-only rule.
+// When a model runs out (429) it is skipped for the rest of the run and the next one is tried. Confirm-only stages
+// remember every question they looked at (pastq_gemalt_tried / pastq_groq_tried) so nothing is asked twice.
 //
 // Timing: the scheduler cuts the call off at 80 s, so the whole run is held to a 60 s budget. Every outside call has
 // a timeout capped to the time left, and no new batch starts when too little time remains.
@@ -25,9 +26,9 @@ const MIN_BATCH_MS = 18000;   // do not start a batch with less than this left
 const GEMINI_MS = 30000;
 const GROQ_MS = 22000;
 const IMAGE_MS = 8000;
-const GROQ_MODEL = Deno.env.get("GROQ_MODEL") ?? "openai/gpt-oss-120b";
-const OPENAI_MODEL = Deno.env.get("GITHUB_MODEL") ?? "openai/gpt-4o-mini";
-const OPENAI_MS = 25000;
+const list = (v: string) => v.split(",").map((x) => x.trim()).filter(Boolean);
+const GROQ_MODELS = list(Deno.env.get("GROQ_MODELS") ?? Deno.env.get("GROQ_MODEL") ?? "openai/gpt-oss-120b,llama-3.3-70b-versatile,openai/gpt-oss-20b");
+const GEMINI_ALT = list(Deno.env.get("GEMINI_ALT_MODELS") ?? "gemini-flash-lite-latest,gemini-2.5-flash-lite");
 let model = Deno.env.get("GEMINI_MODEL") ?? "gemini-2.5-flash";
 
 const json = (b: unknown, s = 200) =>
@@ -60,15 +61,9 @@ async function loadGroqKey() {
   if (v) GROQ_KEY = v;
 }
 
-let OPENAI_KEY: string | null | undefined = Deno.env.get("GITHUB_MODELS_TOKEN");
-async function loadOpenAiKey() {
-  if (OPENAI_KEY) return;
-  const v = await secret("GITHUB_MODELS_TOKEN");
-  if (v) OPENAI_KEY = v;
-}
-
 class RateLimited extends Error {}
 class Unavailable extends Error {}
+class MissingModel extends Error {}
 
 // Fetch with a hard timeout; a timeout or network failure becomes "Unavailable".
 async function timed(label: string, url: string, init: RequestInit, ms: number): Promise<Response> {
@@ -119,10 +114,10 @@ async function discoverModel(ms: number): Promise<string | null> {
   return pick ? String(pick.name).replace(/^models\//, "") : null;
 }
 
-async function gemini(system: string, parts: any[], schema: unknown, deadline: number): Promise<any> {
+async function gemini(modelName: string, primary: boolean, system: string, parts: any[], schema: unknown, deadline: number): Promise<any> {
   const left = () => deadline - Date.now();
   for (let attempt = 0; attempt < 3; attempt++) {
-    const res = await timed("Gemini", `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+    const res = await timed("Gemini", `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`, {
       method: "POST",
       headers: { "x-goog-api-key": GEMINI_KEY!, "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -131,10 +126,13 @@ async function gemini(system: string, parts: any[], schema: unknown, deadline: n
         generationConfig: { temperature: 0, responseMimeType: "application/json", responseSchema: schema },
       }),
     }, Math.min(GEMINI_MS, left()));
-    if (res.status === 429) throw new RateLimited(`${model}: ${clip(await res.text(), 350).replace(/\s+/g, " ")}`);
-    if (res.status === 404 && attempt === 0) {
-      const m = await discoverModel(Math.min(8000, left()));
-      if (m) { model = m; continue; }
+    if (res.status === 429) throw new RateLimited(`${modelName}: ${clip(await res.text(), 350).replace(/\s+/g, " ")}`);
+    if (res.status === 404) {
+      if (!primary) throw new MissingModel(modelName);
+      if (attempt === 0) {
+        const m = await discoverModel(Math.min(8000, left()));
+        if (m) { model = m; modelName = m; continue; }
+      }
     }
     // One quick retry on a server error, only if there is time for a whole second try.
     if (res.status >= 500) {
@@ -150,14 +148,14 @@ async function gemini(system: string, parts: any[], schema: unknown, deadline: n
 }
 
 // Second AI (text only).
-async function groq(system: string, userText: string, ms: number): Promise<any[]> {
+async function groq(groqModel: string, system: string, userText: string, ms: number): Promise<any[]> {
   const res = await timed("Groq", "https://api.groq.com/openai/v1/chat/completions", {
     method: "POST",
     headers: { Authorization: `Bearer ${GROQ_KEY}`, "Content-Type": "application/json" },
     body: JSON.stringify({
-      model: GROQ_MODEL,
+      model: groqModel,
       temperature: 0,
-      reasoning_effort: "medium",
+      ...(/gpt-oss/.test(groqModel) ? { reasoning_effort: "medium" } : {}),
       response_format: { type: "json_object" },
       messages: [
         { role: "system", content: `${system}\nReturn ONLY a JSON object of the form {"results":[{"id":"...","answer":"a|b|c|d|e","confidence":"high|medium|low","needs_context":true|false}]}.` },
@@ -165,41 +163,13 @@ async function groq(system: string, userText: string, ms: number): Promise<any[]
       ],
     }),
   }, ms);
-  if (res.status === 429) throw new RateLimited(`Groq: ${clip(await res.text(), 300).replace(/\s+/g, " ")}`);
+  if (res.status === 429) throw new RateLimited(`Groq ${groqModel}: ${clip(await res.text(), 300).replace(/\s+/g, " ")}`);
+  if (res.status === 404 || res.status === 400 && /model/i.test(clip(await res.clone().text(), 300))) throw new MissingModel(groqModel);
   if (res.status >= 500) throw new Unavailable(`Groq ${res.status}`);
   if (!res.ok) throw new Error(`Groq ${res.status}: ${clip(await res.text(), 200).replace(/\s+/g, " ")}`);
   const data = await res.json();
   const text = String(data?.choices?.[0]?.message?.content ?? "");
   const obj = JSON.parse(text);
-  return Array.isArray(obj?.results) ? obj.results : [];
-}
-
-// Third AI (GitHub Models, free with a GitHub token, text only). Same contract as Groq.
-async function openai(system: string, userText: string, ms: number): Promise<any[]> {
-  const res = await timed("GitHub Models", "https://models.github.ai/inference/chat/completions", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${OPENAI_KEY}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "Content-Type": "application/json" },
-    body: JSON.stringify({
-      model: OPENAI_MODEL,
-      temperature: 0,
-      response_format: { type: "json_object" },
-      messages: [
-        { role: "system", content: `${system}\nReturn ONLY a JSON object of the form {"results":[{"id":"...","answer":"a|b|c|d|e","confidence":"high|medium|low","needs_context":true|false}]}.` },
-        { role: "user", content: userText },
-      ],
-    }),
-  }, ms);
-  if (res.status === 429) throw new RateLimited(`GitHub Models: ${clip(await res.text(), 300).replace(/\s+/g, " ")}`);
-  if (res.status === 401 || res.status === 403) throw new Unavailable(`GitHub Models token rejected (${res.status})`);
-  if (res.status >= 500) throw new Unavailable(`GitHub Models ${res.status}`);
-  if (!res.ok) throw new Error(`GitHub Models ${res.status}: ${clip(await res.text(), 200).replace(/\s+/g, " ")}`);
-  const raw = await res.text();
-  let content = "";
-  try { content = String(JSON.parse(raw)?.choices?.[0]?.message?.content ?? ""); }
-  catch { throw new Error(`GitHub Models sent a non-JSON reply: ${clip(raw, 150).replace(/\s+/g, " ")}`); }
-  let obj: any;
-  try { obj = JSON.parse(content); }
-  catch { throw new Error(`GitHub Models answer was not JSON: ${clip(content, 150).replace(/\s+/g, " ")}`); }
   return Array.isArray(obj?.results) ? obj.results : [];
 }
 
@@ -249,7 +219,7 @@ async function bumpUsage(current: number) {
   });
 }
 
-// Remember every question Groq has looked at, whatever its answer, so it is never asked again.
+// Remember every question a confirm-only stage has looked at, whatever its answer, so it is never asked again.
 async function markTried(ids: string[], table = "pastq_groq_tried") {
   if (!ids.length) return;
   const r = await rest(`${table}?on_conflict=question_id`, {
@@ -259,8 +229,8 @@ async function markTried(ids: string[], table = "pastq_groq_tried") {
   if (!r.ok) throw new Error(`Could not record second-AI attempts (${r.status}).`);
 }
 
-// Groq results: confirm keys it agrees with; leave everything else for Gemini.
-async function applyGroq(batch: any[], results: any[], modelName = `groq/${GROQ_MODEL}`, table = "pastq_groq_tried"): Promise<{ confirmed: number; left: number }> {
+// Confirm-only results (backup Gemini and Groq): confirm keys that agree; leave everything else for Gemini.
+async function applyConfirm(batch: any[], results: any[], modelName: string, table = "pastq_groq_tried"): Promise<{ confirmed: number; left: number }> {
   const ids = new Set(batch.map((b) => b.id));
   const seen = new Set<string>();
   const items: Record<string, unknown>[] = [];
@@ -282,6 +252,21 @@ async function applyGroq(batch: any[], results: any[], modelName = `groq/${GROQ_
   return { confirmed: agree.length, left: batch.length - agree.length };
 }
 
+// Pictures are fetched in parallel with a short timeout, and skipped when time is short.
+async function buildParts(batch: any[], withImages: boolean): Promise<any[]> {
+  const imgs = await Promise.all(batch.map((b) =>
+    withImages ? Promise.all(imageUrls(b.image).slice(0, 3).map((u) => fetchImage(u, IMAGE_MS))) : Promise.resolve([])));
+  const parts: any[] = [{ text: "<questions>" }];
+  batch.forEach((b, i) => {
+    parts.push({ text: questionText(b) });
+    for (const img of imgs[i]) {
+      if (img) { parts.push({ text: `Picture for question ${b.id}:` }); parts.push({ inlineData: { mimeType: img.mimeType, data: img.data } }); }
+    }
+  });
+  parts.push({ text: "</questions>" });
+  return parts;
+}
+
 Deno.serve(async (req) => {
   const token = req.headers.get("x-job-token") ?? "";
   const jr = await rest("pastq_jobs?name=eq.verify-bank&select=token,state,updated_at");
@@ -290,20 +275,7 @@ Deno.serve(async (req) => {
 
   await loadKey();
   await loadGroqKey();
-  await loadOpenAiKey();
-
-  // Key check: one tiny GitHub Models call, nothing is written. Use header  x-test: github  with the job token.
-  if (req.headers.get("x-test") === "github") {
-    if (!OPENAI_KEY) return json({ ok: false, error: "GITHUB_MODELS_TOKEN is not set" });
-    try {
-      const res = await openai(SYSTEM, `<questions>\n[id: test-1]\nSubject: Mathematics\nQuestion: What is 2 + 3?\na) 4\nb) 5\nc) 6\nd) 7\n</questions>`, 20000);
-      return json({ ok: true, model: OPENAI_MODEL, answer: res });
-    } catch (e) {
-      return json({ ok: false, error: (e as Error).message });
-    }
-  }
-
-  if (!GEMINI_KEY && !GROQ_KEY && !OPENAI_KEY) {
+  if (!GEMINI_KEY && !GROQ_KEY) {
     await setJob("waiting", "No AI key is available yet.");
     return json({ status: "waiting for an AI key" });
   }
@@ -316,131 +288,123 @@ Deno.serve(async (req) => {
   const deadline = started + BUDGET_MS;
   const left = () => deadline - Date.now();
   let processed = 0;
+  let confirmedByBackup = 0;
   let confirmedByGroq = 0;
   let errors = 0;
   let stop = "time";
   let note: string | null = null;
-  let useGroq = !GEMINI_KEY;
-  let useOpenAi = !GEMINI_KEY && !GROQ_KEY;
-  let lastOpenAiIds = "";
-  let confirmedByOpenAi = 0;
   let geminiNote = "";
-  let lastGroqIds = "";
+  const dead = new Set<string>();            // models that ran out (or do not exist) during this run
+  const usedModels = new Set<string>();
+  // stage 0 = Gemini main, 1 = Gemini backups, 2 = Groq models
+  let stage = GEMINI_KEY ? 0 : GROQ_KEY ? 2 : 2;
+  let lastSig = "";
+  const addNote = (m: string) => { geminiNote = `${geminiNote} ${m}`.trim().slice(-400); };
 
   try {
     while (left() > MIN_BATCH_MS) {
-      let used = 0;
-      if (!useGroq) {
-        used = await usageToday();
-        if (used >= DAILY_CAP - RESERVE) { geminiNote = `Daily request cap reached (${used}).`; useGroq = true; }
-      }
+      // ---------- stage 0: Gemini main model, full verdicts ----------
+      if (stage === 0) {
+        const used = await usageToday();
+        if (used >= DAILY_CAP - RESERVE) { addNote(`Daily request cap reached (${used}).`); stage = 1; continue; }
 
-      if (useOpenAi) {
-        const or = await rest("rpc/pastq_unchecked_openai", { method: "POST", body: JSON.stringify({ lim: BATCH }) });
-        const ob: any[] = await or.json();
-        if (!Array.isArray(ob) || ob.length === 0) { stop = "rate_limited"; note = `${geminiNote} Nothing left that GitHub Models can confirm; the rest waits for Gemini.`.trim(); break; }
-        const sig = ob.map((b) => b.id).join(",");
-        if (sig === lastOpenAiIds) { stop = "error"; note = "GitHub Models was offered the same questions twice; stopped to protect its daily limit."; break; }
-        lastOpenAiIds = sig;
-        try {
-          const res = await openai(SYSTEM, `<questions>${ob.map(questionText).join("")}\n</questions>`, Math.min(OPENAI_MS, left()));
-          const r = await applyGroq(ob, res, `github/${OPENAI_MODEL}`, "pastq_openai_tried");
-          confirmedByOpenAi += r.confirmed;
-          processed += ob.length;
-        } catch (e) {
-          if (e instanceof RateLimited || e instanceof Unavailable) { stop = e instanceof RateLimited ? "rate_limited" : "error"; note = `${geminiNote} ${(e as Error).message}`.trim(); break; }
-          if (++errors >= 2) { stop = "error"; note = `GitHub Models error: ${(e as Error).message}`; break; }
-          lastOpenAiIds = "";
-          await sleep(Math.min(2000, left() - MIN_BATCH_MS));
-          continue;
-        }
-        await sleep(Math.min(1500, left() - MIN_BATCH_MS));
-        continue;
-      }
+        const br = await rest("rpc/pastq_unchecked", { method: "POST", body: JSON.stringify({ lim: BATCH }) });
+        const batch: any[] = await br.json();
+        if (!Array.isArray(batch) || batch.length === 0) { stop = "done"; break; }
 
-      if (useGroq) {
-        if (!GROQ_KEY) {
-          if (OPENAI_KEY) { useOpenAi = true; continue; }
-          stop = "rate_limited"; note = geminiNote || "Gemini is unavailable and no second AI is set up."; break;
-        }
-        const gr = await rest("rpc/pastq_unchecked_text", { method: "POST", body: JSON.stringify({ lim: BATCH }) });
-        const gb: any[] = await gr.json();
-        if (!Array.isArray(gb) || gb.length === 0) {
-          if (OPENAI_KEY) { useOpenAi = true; geminiNote = `${geminiNote} Second AI has nothing left.`.trim(); continue; }
-          stop = "rate_limited"; note = `${geminiNote} Nothing left that the second AI can confirm; the rest waits for Gemini.`.trim(); break;
-        }
-        // Safety net: the same batch twice in a row means attempts are not being recorded.
-        const sig = gb.map((b) => b.id).join(",");
-        if (sig === lastGroqIds) { stop = "error"; note = "Second AI was offered the same questions twice; stopped to protect its daily limit."; break; }
-        lastGroqIds = sig;
+        const parts = await buildParts(batch, left() > 30000);
+        let results: any;
         try {
-          const res = await groq(SYSTEM, `<questions>${gb.map(questionText).join("")}\n</questions>`, Math.min(GROQ_MS, left()));
-          const r = await applyGroq(gb, res);
-          confirmedByGroq += r.confirmed;
-          processed += gb.length;
+          results = await gemini(model, true, SYSTEM, parts, SCHEMA, deadline);
+          await bumpUsage(used);
         } catch (e) {
           if (e instanceof RateLimited || e instanceof Unavailable) {
-            geminiNote = `${geminiNote} Second AI: ${(e as Error).message.slice(0, 140)}.`.trim();
-            if (OPENAI_KEY) { useOpenAi = true; continue; }
-            stop = e instanceof RateLimited ? "rate_limited" : "error"; note = geminiNote; break;
+            addNote(`Gemini: ${(e as Error).message.slice(0, 140)}.`);
+            stage = e instanceof RateLimited ? 1 : 2;   // an outage hits every Gemini model, so skip straight to Groq
+            continue;
           }
-          if (++errors >= 2) { stop = "error"; note = `Second AI error: ${(e as Error).message}`; break; }
-          lastGroqIds = "";
+          if (++errors >= 2) { stop = "error"; note = `Gemini error: ${(e as Error).message}`; break; }
           await sleep(Math.min(2000, left() - MIN_BATCH_MS));
           continue;
         }
-        await sleep(Math.min(3000, left() - MIN_BATCH_MS));
+        const seen = new Set<string>();
+        const ids = new Set(batch.map((b) => b.id));
+        const items: Record<string, unknown>[] = [];
+        for (const x of Array.isArray(results) ? results : []) {
+          if (!x || !ids.has(x.id) || seen.has(x.id)) continue;
+          seen.add(x.id);
+          items.push({ id: x.id, answer: String(x.answer ?? "").toLowerCase(), confidence: String(x.confidence ?? "low"), needs_context: !!x.needs_context });
+        }
+        for (const b of batch) if (!seen.has(b.id)) items.push({ id: b.id, answer: null, confidence: "low", needs_context: true });
+        const ap = await rest("rpc/pastq_apply_checks", { method: "POST", body: JSON.stringify({ items, model_name: model }) });
+        if (!ap.ok) { stop = "error"; note = `Could not save results (${ap.status}).`; break; }
+        usedModels.add(model);
+        processed += items.length;
+        await sleep(Math.min(5000, left() - MIN_BATCH_MS));
         continue;
       }
 
-      const br = await rest("rpc/pastq_unchecked", { method: "POST", body: JSON.stringify({ lim: BATCH }) });
-      const batch: any[] = await br.json();
-      if (!Array.isArray(batch) || batch.length === 0) { stop = "done"; break; }
-
-      // Pictures are fetched in parallel with a short timeout, and skipped when time is short.
-      const withImages = left() > 30000;
-      const imgs = await Promise.all(batch.map((b) =>
-        withImages ? Promise.all(imageUrls(b.image).slice(0, 3).map((u) => fetchImage(u, IMAGE_MS))) : Promise.resolve([])));
-      const parts: any[] = [{ text: "<questions>" }];
-      batch.forEach((b, i) => {
-        parts.push({ text: questionText(b) });
-        for (const img of imgs[i]) {
-          if (img) { parts.push({ text: `Picture for question ${b.id}:` }); parts.push({ inlineData: { mimeType: img.mimeType, data: img.data } }); }
-        }
-      });
-      parts.push({ text: "</questions>" });
-
-      let results: any;
-      try {
-        results = await gemini(SYSTEM, parts, SCHEMA, deadline);
-        await bumpUsage(used);
-      } catch (e) {
-        if (e instanceof RateLimited || e instanceof Unavailable) {
-          geminiNote = `Gemini: ${(e as Error).message.slice(0, 160)}.`;
-          useGroq = !!GROQ_KEY;
-          useOpenAi = !GROQ_KEY && !!OPENAI_KEY;
-          if (!useGroq && !useOpenAi) { stop = e instanceof RateLimited ? "rate_limited" : "error"; note = geminiNote; break; }
+      // ---------- stage 1: backup Gemini models, confirm-only ----------
+      if (stage === 1) {
+        const alt = GEMINI_ALT.find((m) => !dead.has(m));
+        if (!GEMINI_KEY || !alt) { stage = 2; continue; }
+        const br = await rest("rpc/pastq_unchecked_gemalt", { method: "POST", body: JSON.stringify({ lim: BATCH }) });
+        const batch: any[] = await br.json();
+        if (!Array.isArray(batch) || batch.length === 0) { addNote("Backup Gemini has nothing left."); stage = 2; continue; }
+        const sig = batch.map((b) => b.id).join(",");
+        if (sig === lastSig) { stop = "error"; note = "Backup Gemini was offered the same questions twice; stopped."; break; }
+        lastSig = sig;
+        const parts = await buildParts(batch, left() > 30000);
+        try {
+          const res = await gemini(alt, false, SYSTEM, parts, SCHEMA, deadline);
+          const r = await applyConfirm(batch, Array.isArray(res) ? res : [], `gemini-backup/${alt}`, "pastq_gemalt_tried");
+          confirmedByBackup += r.confirmed;
+          processed += batch.length;
+          usedModels.add(alt);
+        } catch (e) {
+          lastSig = "";
+          if (e instanceof RateLimited) { dead.add(alt); addNote(`${alt} is out for now.`); continue; }
+          if (e instanceof MissingModel) { dead.add(alt); addNote(`${alt} does not exist.`); continue; }
+          if (e instanceof Unavailable) { addNote(`Gemini backup: ${(e as Error).message.slice(0, 100)}.`); stage = 2; continue; }
+          if (++errors >= 2) { stop = "error"; note = `Gemini backup error: ${(e as Error).message}`; break; }
+          await sleep(Math.min(2000, left() - MIN_BATCH_MS));
           continue;
         }
-        if (++errors >= 2) { stop = "error"; note = `Gemini error: ${(e as Error).message}`; break; }
+        await sleep(Math.min(5000, left() - MIN_BATCH_MS));
+        continue;
+      }
+
+      // ---------- stage 2: Groq models, text only, confirm-only ----------
+      const gm = GROQ_MODELS.find((m) => !dead.has(`groq:${m}`));
+      if (!GROQ_KEY || !gm) {
+        stop = "rate_limited";
+        note = (geminiNote || "Every free model is out for now.").slice(0, 400);
+        break;
+      }
+      const gr = await rest("rpc/pastq_unchecked_text", { method: "POST", body: JSON.stringify({ lim: BATCH }) });
+      const gb: any[] = await gr.json();
+      if (!Array.isArray(gb) || gb.length === 0) {
+        stop = "rate_limited"; note = `${geminiNote} Nothing left that Groq can confirm; the rest waits for Gemini.`.trim().slice(0, 400); break;
+      }
+      const sig = gb.map((b) => b.id).join(",");
+      if (sig === lastSig) { stop = "error"; note = "Groq was offered the same questions twice; stopped to protect its daily limit."; break; }
+      lastSig = sig;
+      try {
+        const res = await groq(gm, SYSTEM, `<questions>${gb.map(questionText).join("")}\n</questions>`, Math.min(GROQ_MS, left()));
+        const r = await applyConfirm(gb, res, `groq/${gm}`, "pastq_groq_tried");
+        confirmedByGroq += r.confirmed;
+        processed += gb.length;
+        usedModels.add(`groq/${gm}`);
+      } catch (e) {
+        lastSig = "";
+        if (e instanceof RateLimited) { dead.add(`groq:${gm}`); addNote(`${gm} is out for now.`); continue; }
+        if (e instanceof MissingModel) { dead.add(`groq:${gm}`); addNote(`${gm} not available.`); continue; }
+        if (e instanceof Unavailable) { stop = "error"; note = `${geminiNote} Groq: ${(e as Error).message}`.trim().slice(0, 400); break; }
+        if (++errors >= 2) { stop = "error"; note = `Groq error: ${(e as Error).message}`; break; }
         await sleep(Math.min(2000, left() - MIN_BATCH_MS));
         continue;
       }
-
-      const ids = new Set(batch.map((b) => b.id));
-      const seen = new Set<string>();
-      const items: Record<string, unknown>[] = [];
-      for (const x of Array.isArray(results) ? results : []) {
-        if (!x || !ids.has(x.id) || seen.has(x.id)) continue;
-        seen.add(x.id);
-        items.push({ id: x.id, answer: String(x.answer ?? "").toLowerCase(), confidence: String(x.confidence ?? "low"), needs_context: !!x.needs_context });
-      }
-      for (const b of batch) if (!seen.has(b.id)) items.push({ id: b.id, answer: null, confidence: "low", needs_context: true });
-
-      const ap = await rest("rpc/pastq_apply_checks", { method: "POST", body: JSON.stringify({ items, model_name: model }) });
-      if (!ap.ok) { stop = "error"; note = `Could not save results (${ap.status}).`; break; }
-      processed += items.length;
-      await sleep(Math.min(5000, left() - MIN_BATCH_MS));
+      await sleep(Math.min(3000, left() - MIN_BATCH_MS));
     }
   } catch (e) {
     stop = "error";
@@ -448,5 +412,5 @@ Deno.serve(async (req) => {
   }
 
   await setJob(stop === "time" ? "idle" : stop, note);
-  return json({ processed, confirmedByGroq, confirmedByOpenAi, stop, note, model, groqModel: GROQ_MODEL, thirdModel: OPENAI_MODEL, thirdKey: !!OPENAI_KEY, ms: Date.now() - started });
+  return json({ processed, confirmedByBackup, confirmedByGroq, stop, note, usedModels: [...usedModels], ms: Date.now() - started });
 });
