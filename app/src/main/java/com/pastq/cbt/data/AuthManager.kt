@@ -11,7 +11,8 @@ import kotlinx.coroutines.withContext
 
 /** The optional PastQ account. Signed-out use of the app is always allowed. */
 object AuthManager {
-    data class Account(val email: String, val firstName: String, val lastName: String) {
+    data class Account(val email: String, val firstName: String, val lastName: String, val role: String = "student") {
+        val isTeacher: Boolean get() = role == "teacher"
         val displayName: String
             get() = listOf(firstName, lastName).filter { it.isNotBlank() }.joinToString(" ").ifBlank { email }
     }
@@ -27,7 +28,7 @@ object AuthManager {
         prefs = context.getSharedPreferences("account", Context.MODE_PRIVATE)
         val email = prefs.getString("email", null)
         if (token != null && email != null) {
-            _account.value = Account(email, prefs.getString("first", "") ?: "", prefs.getString("last", "") ?: "")
+            _account.value = Account(email, prefs.getString("first", "") ?: "", prefs.getString("last", "") ?: "", prefs.getString("role", "student") ?: "student")
             AppScope.launch { refresh() }
         }
     }
@@ -43,8 +44,9 @@ object AuthManager {
             putString("email", p.email)
             putString("first", p.first_name)
             putString("last", p.last_name)
+            putString("role", p.role)
         }.apply()
-        _account.value = Account(p.email, p.first_name, p.last_name)
+        _account.value = Account(p.email, p.first_name, p.last_name, p.role)
     }
 
     private fun clear() {
@@ -91,6 +93,34 @@ object AuthManager {
     suspend fun changePassword(old: String, new: String): String? = withContext(Dispatchers.IO) {
         try {
             call(AuthRequest("change_password", old_password = old, new_password = new)).error
+        } catch (e: Exception) { e.friendlyMessage() }
+    }
+
+    /** The person's role and latest teacher request, or null when it could not be read (offline). Also refreshes the cached role. */
+    suspend fun teacherStatus(): AuthReply? = withContext(Dispatchers.IO) {
+        try {
+            val r = call(AuthRequest("teacher_status"))
+            val newRole = r.role
+            val current = _account.value
+            if (newRole != null && current != null && current.role != newRole) {
+                prefs.edit().putString("role", newRole).apply()
+                _account.value = current.copy(role = newRole)
+            }
+            r
+        } catch (e: Exception) { null }
+    }
+
+    /** Asks the admin for teacher access. Returns null on success, or a message to show. */
+    suspend fun requestTeacher(org: String, phone: String, reason: String): String? = withContext(Dispatchers.IO) {
+        try {
+            call(AuthRequest("teacher_request", org_name = org, phone = phone, reason = reason)).error
+        } catch (e: Exception) { e.friendlyMessage() }
+    }
+
+    /** Takes back a request that has not been decided yet. */
+    suspend fun cancelTeacherRequest(): String? = withContext(Dispatchers.IO) {
+        try {
+            call(AuthRequest("teacher_cancel")).error
         } catch (e: Exception) { e.friendlyMessage() }
     }
 

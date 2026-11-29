@@ -92,3 +92,26 @@ Optional "Strict mode" per test: leaving the app (or 60s without a check-in) clo
   "end when everyone has submitted" until the time is up. Times are chosen on the admin's phone clock.
 - Server code now lives in `supabase/functions/pastq-live/index.ts` and the SQL in `supabase/migrations/`.
   Deploy by pasting the file into the Supabase function (or via the Supabase CLI).
+
+## Teachers (2026-11-29)
+
+Other teachers can run live tests for their own students without getting the main admin's power.
+
+- **Roles:** `pastq_accounts.role` is `student` (default) or `teacher`. Only the main admin's decision changes it
+  (`pastq_decide_teacher_request`, `pastq_revoke_teacher`; service role only). Nothing sent from the app can touch it.
+- **Request:** Profile > Teacher access > "Become a teacher" (school/organisation, optional phone, short reason) saves a row in
+  `pastq_teacher_requests`. One open request per account; after a rejection or removal the person waits 3 days to ask again.
+- **Decision:** main admin > Live tests > Teachers. Approve, or reject with an optional note the person sees. Teachers can be removed
+  later; their admin sign-ins stop at once.
+- **Sign-in:** an approved teacher taps "Admin / teacher sign in" > "Continue as teacher" (their own PastQ account, no shared
+  password). The admin token is tied to their account (`pastq_admin_tokens.account_id`; null = main admin).
+- **Ownership:** live tests carry `owner_id` (null = main admin, so every existing test stays yours). A teacher only lists, edits,
+  starts, ends, deletes and reads results of their own tests; other people's tests look like "not found".
+- **Main admin only:** answer-key review, the shared question bank edits, test notices to all phones, and handling teachers
+  (`MAIN_ADMIN_ONLY` in `pastq-live`; `pastq-report` accepts the main admin's token only).
+- **Teacher limits:** a teacher's tests never push-notify every phone (students join with the code), at most 15 open tests, and
+  20 AI-tidy calls per hour (the AI quota is shared).
+- **Web:** the web admin page is unchanged and stays main-admin only (web has no accounts).
+- **Order to roll out:** 1) run `supabase/migrations/20261129_pastq_teachers.sql`, 2) deploy `pastq-auth`, `pastq-report` and
+  `pastq-live`, 3) merge so the app builds. Older app versions keep working at every step.
+- **Possible later:** a pause (suspend) switch, an approvals audit log, per-teacher question limits, a class code per teacher.

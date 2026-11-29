@@ -54,6 +54,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pastq.cbt.data.AdminRequests
 import com.pastq.cbt.data.AdminResults
 import com.pastq.cbt.data.AdminSession
+import com.pastq.cbt.data.AuthManager
+import com.pastq.cbt.data.TeacherAdminData
+import com.pastq.cbt.data.TeacherRequestRow
+import com.pastq.cbt.data.TeacherRow
 import com.pastq.cbt.data.DisputedItem
 import com.pastq.cbt.data.DraftItem
 import com.pastq.cbt.data.JoinRequest
@@ -82,6 +86,7 @@ fun AdminLoginScreen(onBack: () -> Unit, onLoggedIn: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val admin by LiveManager.admin.collectAsStateWithLifecycle()
+    val account by AuthManager.account.collectAsStateWithLifecycle()
     LaunchedEffect(admin) { if (admin != null) onLoggedIn() }
 
     Scaffold(
@@ -103,6 +108,31 @@ fun AdminLoginScreen(onBack: () -> Unit, onLoggedIn: () -> Unit) {
         },
     ) { pad ->
         Column(Modifier.padding(pad).padding(16.dp).fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (account?.isTeacher == true) {
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("You are a teacher", style = MaterialTheme.typography.titleMedium)
+                        Text("Open your own tests with your PastQ account (${account?.displayName.orEmpty()}).", style = MaterialTheme.typography.bodyMedium)
+                        Button(
+                            enabled = !busy,
+                            onClick = {
+                                scope.launch {
+                                    busy = true; error = null
+                                    LiveManager.teacherLogin().onFailure { error = it.friendlyMessage() }
+                                    busy = false
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text(if (busy) "Please wait..." else "Continue as teacher") }
+                    }
+                }
+                Text("Main admin? Sign in below.", style = MaterialTheme.typography.bodySmall)
+            } else {
+                Text(
+                    "Teacher? Sign in to your PastQ account (Profile) and ask for teacher access there. Once the admin approves it, this screen lets you in.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
             Text("Sign in with the admin email or name.", style = MaterialTheme.typography.bodyMedium)
             OutlinedTextField(login, { login = it }, label = { Text("Email or name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(
@@ -123,8 +153,11 @@ fun AdminHomeScreen(
     onResults: (String) -> Unit,
     onDisputed: () -> Unit,
     onEdit: (String) -> Unit = {},
+    onTeachers: () -> Unit = {},
 ) {
     val admin by LiveManager.admin.collectAsStateWithLifecycle()
+    val role by LiveManager.adminRole.collectAsStateWithLifecycle()
+    var pendingTeachers by remember { mutableStateOf(0) }
     var sessions by remember { mutableStateOf<List<AdminSession>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var reload by remember { mutableStateOf(0) }
@@ -137,7 +170,9 @@ fun AdminHomeScreen(
     LaunchedEffect(reload) {
         while (true) {
             try {
-                sessions = LiveManager.adminList().sessions
+                val r = LiveManager.adminList()
+                sessions = r.sessions
+                pendingTeachers = r.pending_teachers
                 error = null
             } catch (e: Exception) {
                 error = e.friendlyMessage()
@@ -201,12 +236,15 @@ fun AdminHomeScreen(
     }
 
     Scaffold(
-        topBar = { BackBar("Live tests (admin)", onBack) },
+        topBar = { BackBar(if (role == "teacher") "My live tests" else "Live tests (admin)", onBack) },
         bottomBar = {
             BottomActionBar {
                 Button(onClick = onCreate, modifier = Modifier.fillMaxWidth()) { Text("Create a live test") }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    OutlinedButton(onClick = onDisputed, modifier = Modifier.weight(1f)) { Text("Review answer keys") }
+                    if (role != "teacher") {
+                        OutlinedButton(onClick = onTeachers, modifier = Modifier.weight(1f)) { Text(if (pendingTeachers > 0) "Teachers ($pendingTeachers)" else "Teachers") }
+                        OutlinedButton(onClick = onDisputed, modifier = Modifier.weight(1f)) { Text("Answer keys") }
+                    }
                     OutlinedButton(onClick = { LiveManager.signOutAdmin() }, modifier = Modifier.weight(1f)) { Text("Sign out") }
                 }
             }
@@ -214,6 +252,11 @@ fun AdminHomeScreen(
     ) { pad ->
         Column(Modifier.padding(pad).padding(horizontal = 16.dp).fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            if (role != "teacher" && pendingTeachers > 0) {
+                TextButton(onClick = onTeachers) {
+                    Text("$pendingTeachers teacher request(s) waiting for you", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
+                }
+            }
             val list = sessions
             when {
                 list == null && error == null -> CircularProgressIndicator()
@@ -224,6 +267,7 @@ fun AdminHomeScreen(
                             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text(s.title, style = MaterialTheme.typography.titleMedium)
                                 Text("Code: ${s.code}", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                                if (role != "teacher") s.owner?.let { Text("Teacher: $it", style = MaterialTheme.typography.bodySmall) }
                                 val startMs = parseIsoUtc(s.scheduled_start_at)
                                 val state = when (s.status) {
                                     "waiting" ->
@@ -804,7 +848,7 @@ fun AdminCreateScreen(repo: Repository, editId: String? = null, onBack: () -> Un
                     androidx.compose.material3.Switch(checked = strictReturn, onCheckedChange = { strictReturn = it })
                 }
             }
-            if (editId == null) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            if (editId == null && LiveManager.adminRole.value != "teacher") Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Notify everyone", style = MaterialTheme.typography.titleMedium)
                     Text("Sends a phone notice with the code when you create the test and when you start it. Turn off for a private test.", style = MaterialTheme.typography.bodySmall)
@@ -1414,4 +1458,118 @@ private fun formatOpenWindow(totalMin: Int): String {
         if (h > 0) "$h hour${if (h > 1) "s" else ""}" else null,
         if (m > 0) "$m min" else null,
     ).joinToString(" ").ifBlank { "0 min" }
+}
+
+/** Main admin only: teacher requests waiting for a decision, and the teachers there are now. */
+@Composable
+fun AdminTeachersScreen(onBack: () -> Unit) {
+    val admin by LiveManager.admin.collectAsStateWithLifecycle()
+    var data by remember { mutableStateOf<TeacherAdminData?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var reload by remember { mutableStateOf(0) }
+    var busy by remember { mutableStateOf(false) }
+    var rejecting by remember { mutableStateOf<TeacherRequestRow?>(null) }
+    var removing by remember { mutableStateOf<TeacherRow?>(null) }
+    var note by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(admin) { if (admin == null) onBack() }
+    LaunchedEffect(reload) {
+        try {
+            data = LiveManager.adminTeachers()
+            error = null
+        } catch (e: Exception) {
+            error = e.friendlyMessage()
+        }
+    }
+
+    fun act(block: suspend () -> Unit) {
+        scope.launch {
+            busy = true
+            try { block(); error = null } catch (e: Exception) { error = e.friendlyMessage() }
+            busy = false
+            reload++
+        }
+    }
+
+    rejecting?.let { r ->
+        AlertDialog(
+            onDismissRequest = { rejecting = null; note = "" },
+            title = { Text("Reject ${r.name}?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("They will see your note and can ask again after 3 days.", style = MaterialTheme.typography.bodySmall)
+                    OutlinedTextField(note, { note = it.take(300) }, label = { Text("Note (optional)") }, modifier = Modifier.fillMaxWidth())
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val n = note.trim()
+                    rejecting = null; note = ""
+                    act { LiveManager.adminTeacherDecide(r.id, false, n) }
+                }) { Text("Reject") }
+            },
+            dismissButton = { TextButton(onClick = { rejecting = null; note = "" }) { Text("Cancel") } },
+        )
+    }
+
+    removing?.let { t ->
+        AlertDialog(
+            onDismissRequest = { removing = null },
+            title = { Text("Remove ${t.name} as a teacher?") },
+            text = { Text("They lose the teacher tools right away. Tests they already made stay until they end or are deleted.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    removing = null
+                    act { LiveManager.adminTeacherRevoke(t.account_id) }
+                }) { Text("Remove", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { removing = null }) { Text("Cancel") } },
+        )
+    }
+
+    Scaffold(topBar = { BackBar("Teachers", onBack) }) { pad ->
+        Column(Modifier.padding(pad).padding(horizontal = 16.dp).fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            val d = data
+            if (d == null) {
+                if (error == null) CircularProgressIndicator()
+            } else {
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    item { Text("Waiting for your decision (${d.pending.size})", style = MaterialTheme.typography.titleMedium) }
+                    if (d.pending.isEmpty()) item { Text("No requests right now.", style = MaterialTheme.typography.bodyMedium) }
+                    items(d.pending) { r ->
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(r.name, style = MaterialTheme.typography.titleMedium)
+                                Text(r.org_name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                                Text(r.email + if (r.phone.isNotBlank()) " · ${r.phone}" else "", style = MaterialTheme.typography.bodySmall)
+                                if (r.reason.isNotBlank()) Text(r.reason, style = MaterialTheme.typography.bodyMedium)
+                                parseIsoUtc(r.created_at)?.let { Text("Asked ${formatWhen(it)}", style = MaterialTheme.typography.bodySmall) }
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Button(enabled = !busy, onClick = { act { LiveManager.adminTeacherDecide(r.id, true, "") } }) { Text("Approve") }
+                                    OutlinedButton(enabled = !busy, onClick = { note = ""; rejecting = r }) { Text("Reject") }
+                                }
+                            }
+                        }
+                    }
+                    item { Text("Teachers (${d.teachers.size})", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp)) }
+                    if (d.teachers.isEmpty()) item { Text("No teachers yet.", style = MaterialTheme.typography.bodyMedium) }
+                    items(d.teachers) { t ->
+                        Card(Modifier.fillMaxWidth()) {
+                            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(t.name, style = MaterialTheme.typography.titleMedium)
+                                    if (t.org_name.isNotBlank()) Text(t.org_name, style = MaterialTheme.typography.bodyMedium)
+                                    Text(t.email, style = MaterialTheme.typography.bodySmall)
+                                    Text("${t.tests} test(s) so far", style = MaterialTheme.typography.bodySmall)
+                                }
+                                TextButton(enabled = !busy, onClick = { removing = t }) { Text("Remove", color = MaterialTheme.colorScheme.error) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

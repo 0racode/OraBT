@@ -2,6 +2,10 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 
 // Live CBT sessions. Admin actions need an admin token (from admin_login); player actions need the
 // player token returned by join. Grading always happens here, from the session's stored answers.
+// Teachers: an approved teacher gets an admin token from teacher_login (using their PastQ account session) and may only see and
+// manage tests they created (owner_id). The main admin's tokens have account_id null and see everything. Teachers cannot use
+// the shared question bank tools or notify every phone (see MAIN_ADMIN_ONLY); their tests are joined with the code.
+// Requests are made in pastq-auth (teacher_request) and decided here by the main admin (admin_teacher_*).
 // Push notices (Firebase Cloud Messaging) go out when an admin creates or starts a session.
 // Most questions have 4 options (a-d); NECO-style ones can have a 5th (e), which stays "" otherwise.
 //
@@ -101,12 +105,29 @@ async function eventCount(kind: string, key: string, minutes: number): Promise<n
 const addEvent = (kind: string, key: string) =>
   rest("pastq_events", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ kind, key }) });
 
-async function isAdmin(req: Request): Promise<boolean> {
+// Who is calling an admin action. accountId null = the main admin (every token made before teachers existed is like that).
+// Otherwise it is an approved teacher, who may only work with their own tests. A teacher who was revoked
+// stops working at once, even with a token that has not expired yet.
+type Admin = { accountId: string | null };
+async function adminCtx(req: Request): Promise<Admin | null> {
   const t = req.headers.get("x-admin-token") ?? "";
-  if (t.length < 20) return false;
-  const rows = await get(`pastq_admin_tokens?token_hash=eq.${await sha256(t)}&expires_at=gt.${enc(new Date().toISOString())}&select=token_hash`);
-  return rows.length > 0;
+  if (t.length < 20) return null;
+  const rows = await get(`pastq_admin_tokens?token_hash=eq.${await sha256(t)}&expires_at=gt.${enc(new Date().toISOString())}&select=account_id,pastq_accounts(role)`);
+  const r = rows[0];
+  if (!r) return null;
+  if (r.account_id == null) return { accountId: null };
+  const a = r.pastq_accounts;
+  if (!a || a.role !== "teacher") return null;
+  return { accountId: r.account_id };
 }
+// Actions only the main admin may use: the shared question bank, notices to every phone, and handling teachers.
+const MAIN_ADMIN_ONLY = new Set([
+  "admin_test_push", "admin_disputed", "admin_set_key", "admin_approve", "admin_remove",
+  "admin_teacher_requests", "admin_teacher_decide", "admin_teacher_revoke",
+]);
+const MAX_OPEN_TESTS_PER_TEACHER = 15;
+const fullName = (a: any) => [a?.first_name, a?.last_name].filter((x: string) => x).join(" ").trim() || a?.email || "Unknown";
+const UUID = /^[0-9a-f-]{36}$/;
 
 // Flips a waiting session to running with the given start time. Only the caller that really makes the change gets the
 // updated row back (null when somebody else already started it), so the start notice is sent once.
@@ -167,6 +188,11 @@ async function sessionById(id: string) {
   if (!/^[0-9a-f-]{36}$/.test(id)) return null;
   const rows = await get(`pastq_live_sessions?id=eq.${id}&select=*`);
   return refresh(rows[0]);
+}
+// A session the caller may manage: the main admin sees all, a teacher only their own. Anyone else's looks like "not found".
+async function ownedSession(ctx: Admin, id: string) {
+  const s = await sessionById(id);
+  return s && (ctx.accountId === null || s.owner_id === ctx.accountId) ? s : null;
 }
 async function playerFor(s: any, token: string) {
   if (!s || token.length < 20) return null;
@@ -444,16 +470,37 @@ Deno.serve(async (req) => {
         method: "POST", headers: { Prefer: "return=minimal" },
         body: JSON.stringify({ token_hash: await sha256(token), expires_at: new Date(Date.now() + 12 * 3600000).toISOString() }),
       });
-      return json({ token });
+      return json({ token, role: "admin" });
+    }
+
+    // ===== teacher login: an approved teacher opens the admin tools with their own PastQ account =====
+    if (action === "teacher_login") {
+      if ((await eventCount("teacher_fail", ip, 15)) >= 10) return fail("Too many tries. Wait 15 minutes and try again.", 429);
+      const at = String(body.account_token ?? "");
+      const row = at.length >= 20
+        ? (await get(`pastq_sessions?token_hash=eq.${await sha256(at)}&expires_at=gt.${enc(new Date().toISOString())}&select=pastq_accounts(id,role,first_name,last_name,email)`))[0]
+        : null;
+      const acct = row?.pastq_accounts;
+      if (!acct) { await addEvent("teacher_fail", ip); return fail("Please sign in to your account again.", 401); }
+      if (acct.role !== "teacher") return fail("This account is not an approved teacher.", 403);
+      const token = randomToken();
+      const ins = await rest("pastq_admin_tokens", {
+        method: "POST", headers: { Prefer: "return=minimal" },
+        body: JSON.stringify({ token_hash: await sha256(token), expires_at: new Date(Date.now() + 12 * 3600000).toISOString(), account_id: acct.id }),
+      });
+      if (!ins.ok) return fail("Could not sign you in. Try again.", 500);
+      return json({ token, role: "teacher", name: fullName(acct) });
     }
 
     // ===== admin actions =====
     if (action.startsWith("admin_")) {
-      if (!(await isAdmin(req))) return fail("Admin sign-in expired. Log in again.", 401);
+      const ctx = await adminCtx(req);
+      if (!ctx) return fail("Admin sign-in expired. Log in again.", 401);
+      if (ctx.accountId && MAIN_ADMIN_ONLY.has(action)) return fail("Only the main admin can do that.", 403);
 
       // Reads one test back with its questions and settings, so the admin can edit it.
       if (action === "admin_get") {
-        const s = await sessionById(String(body.id ?? ""));
+        const s = await ownedSession(ctx, String(body.id ?? ""));
         if (!s) return fail("Session not found.", 404);
         const rows = await get(`pastq_live_items?session_id=eq.${s.id}&select=pos,qid,subject,section,question,a,b,c,d,e,answer,explanation,image&order=pos`);
         return json({
@@ -469,14 +516,21 @@ Deno.serve(async (req) => {
         const isEdit = action === "admin_update";
         let editing: any = null;
         if (isEdit) {
-          editing = await sessionById(String(body.id ?? ""));
+          editing = await ownedSession(ctx, String(body.id ?? ""));
           if (!editing) return fail("Session not found.", 404);
           if (editing.status !== "waiting") return fail("Only a test that has not started can be edited.", 409);
         }
         const title = clip(body.title, 80).trim() || "Live test";
         const minutes = Math.floor(Number(body.minutes));
         if (!Number.isFinite(minutes) || minutes < 1 || minutes > 120) return fail("Duration must be 1 to 120 minutes.");
-        const announce = body.announce !== false;
+        // Only the main admin notifies every phone. A teacher's students join with the code.
+        const announce = ctx.accountId === null && body.announce !== false;
+        if (!isEdit && ctx.accountId) {
+          const open = await rest(`pastq_live_sessions?owner_id=eq.${ctx.accountId}&status=in.(waiting,running)&select=id`, { headers: { Prefer: "count=exact", Range: "0-0" } });
+          if ((Number((open.headers.get("content-range") ?? "*/0").split("/")[1]) || 0) >= MAX_OPEN_TESTS_PER_TEACHER) {
+            return fail(`You already have ${MAX_OPEN_TESTS_PER_TEACHER} tests open. End or delete one first.`, 429);
+          }
+        }
         // (open tests never auto-end and have no late-join requests, so those two options are ignored there)
         const autoEnd = body.auto_end === true && body.session_type !== "open" && !(Number(body.open_window_min) > 0);
         const autoApproveLate = body.auto_approve_late === true;
@@ -579,7 +633,7 @@ Deno.serve(async (req) => {
           if (!created) return fail("This test has started or was removed, so it can no longer be edited.", 409);
           await rest(`pastq_live_items?session_id=eq.${created.id}`, { method: "DELETE" });
         } else {
-          const cr = await rest("pastq_live_sessions", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify(sessionFields) });
+          const cr = await rest("pastq_live_sessions", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify({ ...sessionFields, owner_id: ctx.accountId }) });
           if (cr.status === 409) return fail("That code is already used by another session. Choose a different one.", 409);
           created = cr.ok ? (await cr.json())?.[0] : null;
           if (!created) return fail("Could not create the session.", 500);
@@ -626,7 +680,8 @@ Deno.serve(async (req) => {
       }
 
       if (action === "admin_list") {
-        const sessions = await get("pastq_live_sessions?select=*&order=created_at.desc&limit=30");
+        const scope = ctx.accountId ? `&owner_id=eq.${ctx.accountId}` : "";
+        const sessions = await get(`pastq_live_sessions?select=*,pastq_accounts(first_name,last_name,email)${scope}&order=created_at.desc&limit=30`);
         const out = [];
         for (const raw of sessions) {
           const s = await refresh(raw);
@@ -643,13 +698,19 @@ Deno.serve(async (req) => {
             open_window_min: s.open_window_min ?? null,
             auto_end: !!s.auto_end, auto_approve_late: !!s.auto_approve_late, strict_leave: !!s.strict_leave, strict_return: !!s.strict_return,
             scheduled_start_at: isoOrNull(s.scheduled_start_at), starts_in_seconds: startsInSeconds(s), ends_at: isoOrNull(s.ends_at),
+            owner: raw.pastq_accounts ? fullName(raw.pastq_accounts) : null,
           });
         }
-        return json({ sessions: out });
+        let pendingTeachers = 0;
+        if (!ctx.accountId) {
+          const pr = await rest("pastq_teacher_requests?status=eq.pending&select=id", { headers: { Prefer: "count=exact", Range: "0-0" } });
+          pendingTeachers = Number((pr.headers.get("content-range") ?? "*/0").split("/")[1]) || 0;
+        }
+        return json({ sessions: out, role: ctx.accountId ? "teacher" : "admin", pending_teachers: pendingTeachers });
       }
 
       if (action === "admin_start") {
-        const s = await sessionById(String(body.id ?? ""));
+        const s = await ownedSession(ctx, String(body.id ?? ""));
         if (!s) return fail("Session not found.", 404);
         if (s.status !== "waiting") return fail("This session has already started or ended.");
         const started = await startSession(s, Date.now());
@@ -660,7 +721,7 @@ Deno.serve(async (req) => {
 
       // Sets, changes or clears the scheduled start of a session that has not started yet.
       if (action === "admin_schedule") {
-        const s = await sessionById(String(body.id ?? ""));
+        const s = await ownedSession(ctx, String(body.id ?? ""));
         if (!s) return fail("Session not found.", 404);
         if (s.status !== "waiting") return fail("Only a test that has not started can be rescheduled.");
         let at: string | null = null;
@@ -679,7 +740,7 @@ Deno.serve(async (req) => {
       }
 
       if (action === "admin_end") {
-        const s = await sessionById(String(body.id ?? ""));
+        const s = await ownedSession(ctx, String(body.id ?? ""));
         if (!s) return fail("Session not found.", 404);
         if (s.status !== "ended") {
           await rest(`pastq_live_sessions?id=eq.${s.id}`, {
@@ -692,12 +753,13 @@ Deno.serve(async (req) => {
       if (action === "admin_delete") {
         const id = String(body.id ?? "");
         if (!/^[0-9a-f-]{36}$/.test(id)) return fail("Session not found.", 404);
-        await rest(`pastq_live_sessions?id=eq.${id}`, { method: "DELETE" });
+        const own = ctx.accountId ? `&owner_id=eq.${ctx.accountId}` : "";
+        await rest(`pastq_live_sessions?id=eq.${id}${own}`, { method: "DELETE" });
         return json({ ok: true });
       }
 
       if (action === "admin_results") {
-        const s = await sessionById(String(body.id ?? ""));
+        const s = await ownedSession(ctx, String(body.id ?? ""));
         if (!s) return fail("Session not found.", 404);
         await sweepVanished(s);
         const players = await get(`pastq_live_players?session_id=eq.${s.id}&join_status=eq.approved&select=name,correct,total,seconds,submitted_at,left_app&order=joined_at`);
@@ -712,7 +774,7 @@ Deno.serve(async (req) => {
 
       // Waiting requests: people asking to join late, and people who left the app and ask to come back.
       if (action === "admin_requests") {
-        const s = await sessionById(String(body.id ?? ""));
+        const s = await ownedSession(ctx, String(body.id ?? ""));
         if (!s) return fail("Session not found.", 404);
         const rows = await get(`pastq_live_players?session_id=eq.${s.id}&or=(join_status.eq.pending,and(locked.eq.true,rejoin_requested.eq.true,submitted_at.is.null),and(left_app.eq.true,rejoin_requested.eq.true,submitted_at.not.is.null))&select=id,name,join_status,locked,left_at,joined_at&order=joined_at`);
         return json({
@@ -722,7 +784,7 @@ Deno.serve(async (req) => {
       }
 
       if (action === "admin_decide") {
-        const s = await sessionById(String(body.id ?? ""));
+        const s = await ownedSession(ctx, String(body.id ?? ""));
         if (!s) return fail("Session not found.", 404);
         const pid = String(body.player_id ?? "");
         if (!/^[0-9a-f-]{36}$/.test(pid)) return fail("Request not found.", 404);
@@ -768,6 +830,10 @@ Deno.serve(async (req) => {
       if (action === "admin_ai_draft") {
         const text = clip(body.text, 30000).trim();
         if (text.length < 5) return fail("Paste at least one question.");
+        if (ctx.accountId) {
+          if ((await eventCount("ai_draft", ctx.accountId, 60)) >= 20) return fail("You have used the AI helper a lot this hour. Try again a little later.", 429);
+          await addEvent("ai_draft", ctx.accountId);
+        }
         await loadKey();
         if (!GEMINI_KEY) return fail("The AI helper isn't switched on yet.", 503);
         const today = new Date().toISOString().slice(0, 10);
@@ -827,6 +893,52 @@ Deno.serve(async (req) => {
         await rest(`pastq_questions?id=eq.${id}`, { method: "DELETE" });
         return json({ ok: true });
       }
+
+      // Teacher requests waiting for a decision, and the teachers there are now.
+      if (action === "admin_teacher_requests") {
+        const pend = await get("pastq_teacher_requests?status=eq.pending&select=id,org_name,phone,reason,created_at,pastq_accounts(first_name,last_name,email)&order=created_at.asc&limit=50");
+        const teachers = await get("pastq_accounts?role=eq.teacher&select=id,first_name,last_name,email&order=created_at.asc&limit=200");
+        const ids = teachers.map((t) => t.id).join(",");
+        const orgs = ids ? await get(`pastq_teacher_requests?account_id=in.(${ids})&status=eq.approved&select=account_id,org_name,decided_at&order=decided_at`) : [];
+        const owned = ids ? await get(`pastq_live_sessions?owner_id=in.(${ids})&select=owner_id&limit=5000`) : [];
+        const orgOf = new Map(orgs.map((o) => [o.account_id, o.org_name]));
+        const counts = new Map<string, number>();
+        for (const o of owned) counts.set(o.owner_id, (counts.get(o.owner_id) ?? 0) + 1);
+        return json({
+          pending: pend.map((r) => ({
+            id: r.id, name: fullName(r.pastq_accounts), email: r.pastq_accounts?.email ?? "", org_name: r.org_name,
+            phone: r.phone, reason: r.reason, created_at: r.created_at,
+          })),
+          teachers: teachers.map((t) => ({
+            account_id: t.id, name: fullName(t), email: t.email, org_name: orgOf.get(t.id) ?? "",
+            tests: counts.get(t.id) ?? 0,
+          })),
+        });
+      }
+
+      if (action === "admin_teacher_decide") {
+        const id = String(body.id ?? "");
+        if (!UUID.test(id)) return fail("Request not found.", 404);
+        const r = await rest("rpc/pastq_decide_teacher_request", {
+          method: "POST", body: JSON.stringify({ req_id: id, approve: body.approve === true, note: clip(body.note, 300).trim() }),
+        });
+        const result = r.ok ? await r.json() : null;
+        if (result === "approved" || result === "rejected") return json({ ok: true, status: result });
+        if (result === "already_decided") return fail("That request was already handled.", 409);
+        if (result === "not_found") return fail("Request not found. The person may have deleted their account.", 404);
+        return fail("Could not save your decision. Try again.", 500);
+      }
+
+      if (action === "admin_teacher_revoke") {
+        const id = String(body.account_id ?? "");
+        if (!UUID.test(id)) return fail("Teacher not found.", 404);
+        const r = await rest("rpc/pastq_revoke_teacher", { method: "POST", body: JSON.stringify({ acct: id, note: clip(body.note, 300).trim() }) });
+        const result = r.ok ? await r.json() : null;
+        if (result === "revoked") return json({ ok: true });
+        if (result === "not_teacher") return fail("That account is not a teacher.", 404);
+        return fail("Could not remove the teacher. Try again.", 500);
+      }
+
       return fail("Unknown action.");
     }
 
