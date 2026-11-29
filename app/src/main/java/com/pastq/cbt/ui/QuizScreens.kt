@@ -65,6 +65,113 @@ fun PracticeScreen(repo: Repository, onBack: () -> Unit) {
             vm.questions.isEmpty() -> Column(Modifier.padding(pad).padding(24.dp)) {
                 Text("No questions match that filter. Go back and choose a different type or year.")
             }
+            else -> Column(Modifier.padding(pad).padding(16.dp).fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                    Text("Question ${vm.index + 1} of ${vm.questions.size}", style = MaterialTheme.typography.labelLarge)
+                    QuestionCard(
+                        q = vm.questions[vm.index],
+                        picked = vm.picked[vm.index],
+                        showAnswer = true,
+                        onPick = vm::pick,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    OutlinedButton(
+                        onClick = { vm.index -= 1 }, enabled = vm.index > 0, modifier = Modifier.weight(1f),
+                    ) { Text("Previous") }
+                    Button(
+                        onClick = { vm.index += 1 }, enabled = vm.index < vm.questions.lastIndex, modifier = Modifier.weight(1f),
+                    ) { Text("Next") }
+                }
+            }
+        }
+    }
+}
+
+/** Light-weight numbered cell for the question jump grid (cheap enough for 180+ questions). Shared with SubjectNav.kt. */
+@Composable
+fun NumberCell(n: Int, current: Boolean, answered: Boolean, onClick: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    // answered = solid fill; not answered = outlined in the warning colour so skipped questions stand out
+    val bg = when { current -> cs.primary; answered -> cs.tertiary; else -> androidx.compose.ui.graphics.Color.Transparent }
+    val fg = when { current -> cs.onPrimary; answered -> cs.onTertiary; else -> cs.error }
+    val shape = RoundedCornerShape(8.dp)
+    Box(
+        Modifier.size(38.dp).clip(shape).background(bg)
+            .then(if (!answered && !current) Modifier.border(1.5.dp, cs.error, shape) else Modifier)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Text("$n", color = fg, style = MaterialTheme.typography.labelMedium, fontWeight = if (answered || current) FontWeight.Bold else FontWeight.Normal) }
+}
+
+@Composable
+private fun LegendDot(color: androidx.compose.ui.graphics.Color, outlined: Boolean, label: String) {
+    val shape = RoundedCornerShape(4.dp)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Box(Modifier.size(14.dp).clip(shape).then(if (outlined) Modifier.border(1.5.dp, color, shape) else Modifier.background(color)))
+        Text(label, style = MaterialTheme.typography.labelSmall)
+    }
+}
+
+@Composable
+fun ExamScreen(repo: Repository, onFinished: () -> Unit) {
+    val vm: ExamViewModel = viewModel(factory = viewModelFactory { initializer { ExamViewModel(repo) } })
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    androidx.compose.runtime.LaunchedEffect(vm.questions) { QuestionImages.prefetch(ctx, vm.questions.map { it.image }) }
+    var confirm by remember { mutableStateOf(false) }
+
+    LaunchedEffect(vm.finished) { if (vm.finished) onFinished() }
+
+    // Timed exams are closed when the student leaves the app: the answers given so far are submitted and the exam cannot be resumed.
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    val hostActivity = run {
+        var c: android.content.Context? = ctx
+        while (c is android.content.ContextWrapper && c !is android.app.Activity) c = c.baseContext
+        c as? android.app.Activity
+    }
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP && !vm.loading && vm.questions.isNotEmpty() &&
+                !vm.finished && hostActivity?.isChangingConfigurations != true
+            ) {
+                Session.leftExam = true
+                vm.submit()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    if (confirm) {
+        val unanswered = vm.questions.size - vm.answers.size
+        AlertDialog(
+            onDismissRequest = { confirm = false },
+            title = { Text("Submit exam?") },
+            text = { Text(if (unanswered > 0) "You have $unanswered unanswered question(s)." else "You have answered every question.") },
+            confirmButton = { TextButton(onClick = { confirm = false; vm.submit() }) { Text("Submit") } },
+            dismissButton = { TextButton(onClick = { confirm = false }) { Text("Keep going") } },
+        )
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Text(
+                        formatTime(vm.remaining),
+                        color = if (vm.remaining < 300) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                    )
+                },
+                actions = { TextButton(onClick = { confirm = true }) { Text("Submit") } },
+            )
+        },
+    ) { pad ->
+        when {
+            vm.loading -> Column(Modifier.fillMaxSize().padding(pad), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                CircularProgressIndicator()
+            }
+            vm.questions.isEmpty() -> Column(Modifier.padding(pad).padding(24.dp)) { Text("No questions could be loaded.") }
             else -> {
                 // Each subject has its own tab and its own number boxes, numbered from 1 inside the subject.
                 val groups = remember(vm.questions) { subjectGroups(vm.questions.map { it.subject }) }
