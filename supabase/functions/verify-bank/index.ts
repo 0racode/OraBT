@@ -193,8 +193,13 @@ async function openai(system: string, userText: string, ms: number): Promise<any
   if (res.status === 401 || res.status === 403) throw new Unavailable(`GitHub Models token rejected (${res.status})`);
   if (res.status >= 500) throw new Unavailable(`GitHub Models ${res.status}`);
   if (!res.ok) throw new Error(`GitHub Models ${res.status}: ${clip(await res.text(), 200).replace(/\s+/g, " ")}`);
-  const data = await res.json();
-  const obj = JSON.parse(String(data?.choices?.[0]?.message?.content ?? ""));
+  const raw = await res.text();
+  let content = "";
+  try { content = String(JSON.parse(raw)?.choices?.[0]?.message?.content ?? ""); }
+  catch { throw new Error(`GitHub Models sent a non-JSON reply: ${clip(raw, 150).replace(/\s+/g, " ")}`); }
+  let obj: any;
+  try { obj = JSON.parse(content); }
+  catch { throw new Error(`GitHub Models answer was not JSON: ${clip(content, 150).replace(/\s+/g, " ")}`); }
   return Array.isArray(obj?.results) ? obj.results : [];
 }
 
