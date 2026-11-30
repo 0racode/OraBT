@@ -101,12 +101,20 @@ def has_answer(r):
     return bool(r["answer"] or any(p["answer"] for p in r["parts"]))
 
 
+def auth_headers(key, extra):
+    # New-style secret keys (sb_secret_...) are not JWTs: send them as the apikey only. Legacy service_role keys (JWTs)
+    # are also sent as the bearer token, as before.
+    h = {"apikey": key, **extra}
+    if not key.startswith("sb_secret_"):
+        h["Authorization"] = f"Bearer {key}"
+    return h
+
+
 def post(batch, key, label):
     body = json.dumps(batch).encode("utf-8")
     req = urllib.request.Request(
         f"{PROJECT_URL}/rest/v1/pastq_theory?on_conflict=id", data=body, method="POST",
-        headers={"apikey": key, "Authorization": f"Bearer {key}", "Content-Type": "application/json",
-                 "Prefer": "resolution=merge-duplicates,return=minimal"})
+        headers=auth_headers(key, {"Content-Type": "application/json", "Prefer": "resolution=merge-duplicates,return=minimal"}))
     try:
         urllib.request.urlopen(req, timeout=60).read()
     except urllib.error.HTTPError as e:
