@@ -115,3 +115,18 @@ Other teachers can run live tests for their own students without getting the mai
 - **Order to roll out:** 1) run `supabase/migrations/20261129_pastq_teachers.sql`, 2) deploy `pastq-auth`, `pastq-report` and
   `pastq-live`, 3) merge so the app builds. Older app versions keep working at every step.
 - **Possible later:** a pause (suspend) switch, an approvals audit log, per-teacher question limits, a class code per teacher.
+
+## Theory & practical past questions (2026-11-30)
+Practice-only section, separate from the objective bank and never part of CBT or live tests. Students work the question on
+paper, then reveal the answer in the app. Nothing is marked, scored or saved.
+- Database: `pastq_theory` (migration `20261130_pastq_theory.sql`, already applied). Public read-only like `pastq_questions`;
+  only the service role can write. Each row: subject, exam type, year, theory/practical, number, stem, optional parts with
+  marks and answers, model answer, image links, source credit.
+- Web: new "Theory & practical" tile (`web/theory.js`). Browse by subject, paper, exam type and year, open a question,
+  tap Show answer. Loads from Supabase on demand and keeps a copy for offline use.
+- Import: `tools/import_theory.py FILE` (CSV/JSON/JSONL). Dry run by default; `--apply` with `SUPABASE_SERVICE_KEY` writes.
+  Safe to re-run (stable ids). Warns when a row has no source credit.
+- Sources: MySchool pages checked on 2026-11-30 show no theory questions on the website (only objective), so theory
+  content needs a source that has agreed (MySchool's app data, sponsors, or files supplied by the owner). Get written
+  permission first and fill `source` on every row.
+- Not done yet: Android screen for theory.

@@ -112,3 +112,5 @@ input[type=number] { width: 5.5rem; }
 .subtabs .chip small { opacity: .75; }
 input.text { font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: .6rem .7rem; min-height: 44px; width: 100%; }
 label.field input[type=checkbox] { width: 22px; height: 22px; flex: none; }
+
+.qimg { max-width: 100%; height: auto; border-radius: 8px; margin: .4rem 0; display: block; }
