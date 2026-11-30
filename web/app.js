@@ -151,6 +151,7 @@ function home() {
     <p class="muted">UTME, WASSCE &amp; Post-UTME past questions. ${DATA.length.toLocaleString()} questions in ${SUBJECTS.length} subjects, available offline.</p>
     ${tip}${resume}
     <button class="tile" data-act="go" data-to="#/practice"><b>Practice</b><span>Pick a subject and get instant feedback</span></button>
+    <button class="tile" data-act="go" data-to="#/theory"><b>Theory &amp; practical</b><span>Past theory papers to work on paper, then check the answer</span></button>
     <button class="tile" data-act="go" data-to="#/exam"><b>CBT exam</b><span>Timed exam like the real UTME</span></button>
     <button class="tile" data-act="go" data-to="#/live"><b>Live test</b><span>${typeof L !== 'undefined' && L.cfg ? 'You are in "' + esc(L.cfg.title) + '". Tap to continue' : 'Join your teacher\'s test with a code'}</span></button>
     <button class="tile" data-act="go" data-to="#/results"><b>Past results</b><span>${results.length ? results.length + ' saved on this phone' : 'Nothing yet'}</span></button>
@@ -442,7 +443,8 @@ function route(keep) {
   closeModal();
   let html;
   const live = typeof liveRoute === 'function' ? liveRoute(h) : null;
-  if (live !== null) { html = live; } else switch (h) {
+  const theory = live === null && typeof theoryRoute === 'function' ? theoryRoute(h) : null;
+  if (live !== null) { html = live; } else if (theory !== null) { html = theory; } else switch (h) {
     case '#/practice': html = practiceSetup(); break;
     case '#/practice/run': html = practiceRun(); break;
     case '#/practice/done': html = practiceDone(); break;
@@ -527,7 +529,8 @@ function keepTimerRender(keep) { route(keep); } // route() restarts the timer fo
 document.addEventListener('click', (ev) => {
   const el = ev.target.closest('[data-act]');
   if (!el || el.disabled) return;
-  const fn = ACTIONS[el.dataset.act] || (typeof LIVE_ACTIONS !== 'undefined' ? LIVE_ACTIONS[el.dataset.act] : null);
+  const fn = ACTIONS[el.dataset.act] || (typeof LIVE_ACTIONS !== 'undefined' ? LIVE_ACTIONS[el.dataset.act] : null)
+    || (typeof THEORY_ACTIONS !== 'undefined' ? THEORY_ACTIONS[el.dataset.act] : null);
   if (fn) fn(el);
 });
 document.addEventListener('change', (ev) => {
