@@ -1,0 +1,35 @@
+name: Import collected theory questions
+# Loads a collected MySchool theory run (from the `collected` branch) into public.pastq_theory.
+# Needs the repository secret SUPABASE_SERVICE_KEY (Settings > Secrets and variables > Actions). The key is never printed.
+# Safe to re-run: questions have stable ids, so repeats are updated, not duplicated. Answers already stored are never blanked by a re-import.
+on:
+  workflow_dispatch:
+    inputs:
+      file:
+        description: "File name in myschool-theory/ on the collected branch, e.g. run-123456.jsonl"
+        required: true
+      apply:
+        description: "yes = write to Supabase, no = dry run (validate and summarise only)"
+        required: true
+        default: "no"
+
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: collected
+          path: collected
+      - name: Import
+        env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          FILE: ${{ github.event.inputs.file }}
+          APPLY: ${{ github.event.inputs.apply }}
+        run: |
+          set -e
+          case "$FILE" in *[!A-Za-z0-9._-]*|"") echo "Bad file name"; exit 1;; esac
+          F="collected/myschool-theory/$FILE"
+          test -f "$F" || { echo "No such file: $F"; exit 1; }
+          if [ "$APPLY" = "yes" ]; then python3 tools/import_theory.py "$F" --apply; else python3 tools/import_theory.py "$F"; fi
