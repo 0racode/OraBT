@@ -1,0 +1,59 @@
+name: Collect MySchool theory questions
+# Written permission from MySchool: free educational app, credit + link to myschool.ng, remove on request.
+# Slow on purpose: one request every few seconds, honest User-Agent, stops after max_minutes.
+# Output goes to myschool-theory/run-<id>.jsonl on the `collected` branch, in the format tools/import_theory.py reads.
+on:
+  workflow_dispatch:
+    inputs:
+      subjects:
+        description: "Subject slugs, space separated (e.g. biology chemistry)"
+        required: true
+        default: "biology"
+      kind:
+        description: "theory or practical"
+        required: true
+        default: "theory"
+      exam_types:
+        description: "Optional: jamb, waec, neco (space separated). Empty = all"
+        required: false
+        default: ""
+      years:
+        description: "Optional: years, space separated. Empty = all"
+        required: false
+        default: ""
+      max_minutes:
+        description: "Stop after this many minutes"
+        required: true
+        default: "20"
+
+permissions:
+  contents: write
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install requests beautifulsoup4
+      - name: Collect
+        env:
+          SUBJECTS: ${{ github.event.inputs.subjects }}
+          KIND: ${{ github.event.inputs.kind }}
+          EXAM_TYPES: ${{ github.event.inputs.exam_types }}
+          YEARS: ${{ github.event.inputs.years }}
+          MAX_MINUTES: ${{ github.event.inputs.max_minutes }}
+        run: python tools/collect_myschool_theory.py
+      - name: Save results on the data branch
+        if: always()
+        run: |
+          set -e
+          cp out/myschool-theory.jsonl /tmp/result.jsonl
+          git config user.name "collector"; git config user.email "collector@users.noreply.github.com"
+          git fetch origin collected || true
+          if git rev-parse --verify origin/collected >/dev/null 2>&1; then git checkout -B collected origin/collected; else git checkout --orphan collected; git rm -rf . >/dev/null 2>&1 || true; fi
+          mkdir -p myschool-theory
+          cp /tmp/result.jsonl "myschool-theory/run-${{ github.run_id }}.jsonl"
+          git add myschool-theory
+          git commit -m "MySchool theory collection run ${{ github.run_id }}"
+          git push origin collected

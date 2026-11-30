@@ -120,7 +120,8 @@ function theoryQuestionView() {
   const partHtml = parts.map((p) => `<div class="card">
       <p style="margin:0 0 .4rem"><b>${esc(p.label ? '(' + p.label + ') ' : '')}</b>${rich(p.text)}${p.marks ? ` <span class="muted small">[${esc(p.marks)} mark${Number(p.marks) === 1 ? '' : 's'}]</span>` : ''}</p>
       ${T.shown && filled(p.answer) ? `<div class="note good"><b>Answer</b><br>${rich(p.answer)}</div>` : ''}</div>`).join('');
-  const overall = T.shown && filled(q.answer) ? `<div class="note info"><b>${parts.length ? 'Model answer' : 'Answer'}</b><br>${rich(q.answer)}</div>` : '';
+  const draft = q.answer_status === 'ai_draft' ? `<div class="note warn small">AI-drafted answer, not yet checked by a teacher. Compare it with your textbook or teacher.</div>` : '';
+  const overall = T.shown && filled(q.answer) ? `${draft}<div class="note info"><b>${parts.length ? 'Model answer' : 'Answer'}</b><br>${rich(q.answer)}</div>` : '';
   const none = T.shown && !answered ? `<div class="note warn">No model answer has been added for this question yet.</div>` : '';
   const link = /^https:\/\//.test(q.source_url || '') ? `<a href="${esc(q.source_url)}" target="_blank" rel="noopener noreferrer">${esc(q.source || q.source_url)}</a>` : esc(q.source || '');
   const last = T.i === T.list.length - 1;

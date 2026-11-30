@@ -81,6 +81,11 @@ def build(raw, n, problems):
     bad = [u for u in images if not u.startswith("https://")]
     if bad:
         problems.append(f"{where}: image links must start with https:// (dropped {len(bad)})")
+    status = norm(raw.get("answer_status")).lower()
+    if status not in ("", "ai_draft", "confirmed"):
+        problems.append(f"{where}: answer_status must be ai_draft or confirmed, got '{status}'"); status = ""
+    has_ans = bool(str(raw.get("answer") or "").strip() or any(p["answer"] for p in parts))
+    status = status if has_ans else ""
     key = "|".join([subject.lower(), et, year, kind, number, norm(question or parts[0]["text"]).lower()])
     return {
         "id": "theory-" + hashlib.sha1(key.encode("utf-8")).hexdigest()[:14],
@@ -88,6 +93,7 @@ def build(raw, n, problems):
         "question": question, "parts": parts, "answer": str(raw.get("answer") or "").strip(),
         "image": "\n".join(u for u in images if u.startswith("https://")),
         "source": norm(raw.get("source")), "source_url": norm(raw.get("source_url")),
+        "answer_status": status,
     }
 
 
