@@ -8,6 +8,19 @@ const THEORY_KEY = 'sb_publishable_E21JIx3tbNTX9K3bhR6Ieg_fZRL1xqj'; // public, 
 const KIND_LABELS = { theory: 'Theory', practical: 'Practical' };
 const kindLabel = (k) => KIND_LABELS[k] || k;
 
+const THEORY_FN = 'https://wyzswbklytklzbcmihsh.supabase.co/functions/v1/pastq-theory';
+async function theoryAdmin(body) { // main admin only; the token comes from the live-test admin sign-in (live.js)
+  if (typeof L === 'undefined' || !L.admin) throw new Error('Sign in as admin first.');
+  let res;
+  try {
+    res = await fetch(THEORY_FN, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: THEORY_KEY, Authorization: 'Bearer ' + THEORY_KEY, 'x-admin-token': L.admin }, body: JSON.stringify(body) });
+  } catch (e) { throw new Error("Can't reach the server. Check your internet connection."); }
+  let data = null; try { data = await res.json(); } catch (e) { /* not JSON */ }
+  if (!res.ok) { if (res.status === 401) L.admin = null; throw new Error((data && data.error) || 'Server error ' + res.status + '.'); }
+  return data || {};
+}
+const TA = { status: null, drafts: [], busy: false, msg: '', error: '' };
+
 const T = {
   state: 'idle',   // idle | loading | ready | error  (the light index of every theory question)
   index: [], error: '', offline: false,
@@ -88,6 +101,7 @@ function theorySetup() {
   const years = [...new Set(inSubj.map((r) => r.year).filter(Boolean))].sort().reverse();
   const n = inSubj.filter(theoryMatches).length;
   return `${head}<div class="page">
+    ${typeof L !== 'undefined' && L.admin ? `<button class="tile" data-act="go" data-to="#/theory/admin"><b>Admin: answers</b><span>Draft and confirm model answers</span></button>` : ''}
     <p class="muted small">Work the question on paper first, then check the answer here. Nothing is marked or saved.${T.offline ? ' You are offline, so this is the list from your last visit.' : ''}</p>
     <h2 style="margin-top:0">Subject</h2>
     <div class="subjlist">${subjects.map(([name, c]) =>
@@ -140,12 +154,35 @@ function theoryQuestionView() {
     </div></div>`;
 }
 
+function theoryAdminView() {
+  const head = bar('Theory answers (admin)', '#/theory');
+  if (typeof L === 'undefined' || !L.admin) {
+    return `${head}<div class="page"><p>Sign in as admin to draft and confirm answers.</p><button class="primary full" data-act="go" data-to="#/live/admin">Go to admin sign-in</button></div>`;
+  }
+  if (!TA.status && !TA.busy) { TA.busy = true; theoryAdmin({ action: 'status' }).then((r) => { TA.status = r; }).catch((e) => { TA.error = e.message; }).finally(() => { TA.busy = false; route(true); }); }
+  const st = TA.status;
+  const cards = TA.drafts.map((d, i) => `<div class="card">
+      <p class="muted small" style="margin:0">${esc(metaOf({ ...d, exam_type: d.exam_type }))} · ${esc(d.subject)}${d.review_status === 'unsure' ? ' · <b>AI unsure</b>' : ''}</p>
+      <div class="qtext" style="font-size:1rem">${rich(d.question)}</div>
+      <textarea class="text" rows="8" data-tdraft="${i}" style="width:100%">${esc(d.answer)}</textarea>
+      <div class="row" style="margin-top:.5rem"><button class="primary grow" data-act="tConfirm" data-v="${i}">Confirm</button><button class="grow" data-act="tDiscard" data-v="${i}">Discard</button></div></div>`).join('');
+  return `${head}<div class="page">
+    ${TA.error ? `<div class="note bad">${esc(TA.error)}</div>` : ''}${TA.msg ? `<div class="note info">${esc(TA.msg)}</div>` : ''}
+    ${st ? `<div class="card"><b>${st.total}</b> questions · <b>${st.no_answer}</b> without answer · <b>${st.ai_draft}</b> AI drafts to review · <b>${st.confirmed}</b> confirmed
+      <p class="muted small" style="margin:.4rem 0 0">${st.skipped_with_picture} with a picture are skipped (the AI cannot see pictures). AI calls today: ${st.ai_calls_today}/${st.ai_daily_limit}.</p></div>` : '<p class="muted">Loading…</p>'}
+    <button class="primary full" data-act="tDraft"${TA.busy ? ' disabled' : ''}>${TA.busy ? 'Working…' : 'Draft 5 answers with AI'}</button>
+    <button class="full" style="margin-top:.5rem" data-act="tLoadDrafts"${TA.busy ? ' disabled' : ''}>Review drafts</button>
+    <p class="muted small">Drafts show a warning to students until you confirm them. Check each answer against the marking scheme or your textbook.</p>
+    ${cards}</div>`;
+}
+
 /* ---------- routing and events (hooked from app.js) ---------- */
 function theoryRoute(h) {
   switch (h) {
     case '#/theory': return theorySetup();
     case '#/theory/list': return theoryListView();
     case '#/theory/q': return theoryQuestionView();
+    case '#/theory/admin': return theoryAdminView();
     default: return null;
   }
 }
@@ -165,6 +202,32 @@ const THEORY_ACTIONS = {
   tPrev: () => { T.i = Math.max(0, T.i - 1); T.shown = false; route(); },
   tNext: () => { T.i = Math.min(T.list.length - 1, T.i + 1); T.shown = false; route(); },
   tReveal: () => { T.shown = !T.shown; route(true); },
+  tDraft: async () => {
+    TA.busy = true; TA.error = ''; TA.msg = ''; route(true);
+    try {
+      const r = await theoryAdmin({ action: 'draft', limit: 5 });
+      TA.msg = `Drafted ${r.drafted} answer${r.drafted === 1 ? '' : 's'}${r.unsure ? ` (${r.unsure} the AI was unsure about)` : ''}.${r.errors && r.errors.length ? ' Problems: ' + r.errors.join('; ') : ''}`;
+      TA.status = await theoryAdmin({ action: 'status' });
+    } catch (e) { TA.error = e.message; }
+    TA.busy = false; route(true);
+  },
+  tLoadDrafts: async () => {
+    TA.busy = true; TA.error = ''; TA.msg = ''; route(true);
+    try { TA.drafts = (await theoryAdmin({ action: 'drafts' })).drafts || []; if (!TA.drafts.length) TA.msg = 'No drafts waiting for review.'; } catch (e) { TA.error = e.message; }
+    TA.busy = false; route(true);
+  },
+  tConfirm: async (el) => {
+    const i = Number(el.dataset.v), d = TA.drafts[i]; if (!d) return;
+    const box = document.querySelector(`[data-tdraft="${i}"]`);
+    try { await theoryAdmin({ action: 'confirm', id: d.id, answer: box ? box.value : undefined }); TA.drafts.splice(i, 1); TA.status = null; TA.error = ''; } catch (e) { TA.error = e.message; }
+    route(true);
+  },
+  tDiscard: async (el) => {
+    const i = Number(el.dataset.v), d = TA.drafts[i]; if (!d) return;
+    if (!confirm('Discard this AI draft?')) return;
+    try { await theoryAdmin({ action: 'discard', id: d.id }); TA.drafts.splice(i, 1); TA.status = null; TA.error = ''; } catch (e) { TA.error = e.message; }
+    route(true);
+  },
 };
 
 document.addEventListener('change', (ev) => {

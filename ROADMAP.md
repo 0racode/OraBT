@@ -129,4 +129,8 @@ paper, then reveal the answer in the app. Nothing is marked, scored or saved.
 - Sources: MySchool pages checked on 2026-11-30 show no theory questions on the website (only objective), so theory
   content needs a source that has agreed (MySchool's app data, sponsors, or files supplied by the owner). Get written
   permission first and fill `source` on every row.
+- Collector: `tools/collect_myschool_theory.py` + workflow "Collect MySchool theory questions" (MySchool lists theory under
+  `/classroom/<subject>?type=theory`; question pages carry the question but no model answer).
+- Answers: `pastq-theory` edge function drafts answers with Gemini (`answer_status = 'ai_draft'`, students see a warning);
+  the main admin reviews them under Theory > Admin: answers (confirm, edit or discard). Questions with pictures are skipped.
 - Not done yet: Android screen for theory.
