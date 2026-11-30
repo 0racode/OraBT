@@ -54,8 +54,17 @@ def get(url):
     return None
 
 
+# Same display names the app already uses (see supabase/functions/pastq-import), so theory and objective questions share subjects.
+SUBJECT_NAMES = {
+    "literature-in-english": "Literature in English", "christian-religious-knowledge-crk": "Christian Religious Studies",
+    "islamic-religious-knowledge-irk": "Islamic Religious Studies", "accounting-principles-of-accounts": "Accounting",
+    "accounts-principles-of-accounts": "Accounting", "book-keeping": "Book Keeping", "food-and-nutrition": "Food and Nutrition",
+    "catering-craft-practice": "Catering Craft Practice", "physical-education": "Physical Education",
+}
+
+
 def subject_name(slug):
-    return slug.replace("-", " ").title()
+    return SUBJECT_NAMES.get(slug) or slug.replace("-", " ").title()
 
 
 def list_page_ids(html, subject):
