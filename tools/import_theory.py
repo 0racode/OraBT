@@ -97,18 +97,33 @@ def build(raw, n, problems):
     }
 
 
+def has_answer(r):
+    return bool(r["answer"] or any(p["answer"] for p in r["parts"]))
+
+
+def post(batch, key, label):
+    body = json.dumps(batch).encode("utf-8")
+    req = urllib.request.Request(
+        f"{PROJECT_URL}/rest/v1/pastq_theory?on_conflict=id", data=body, method="POST",
+        headers={"apikey": key, "Authorization": f"Bearer {key}", "Content-Type": "application/json",
+                 "Prefer": "resolution=merge-duplicates,return=minimal"})
+    try:
+        urllib.request.urlopen(req, timeout=60).read()
+    except urllib.error.HTTPError as e:
+        sys.exit(f"Upload failed ({label}): HTTP {e.code} {e.read().decode('utf-8', 'replace')[:300]}")
+
+
 def upload(rows, key):
-    for i in range(0, len(rows), BATCH):
-        body = json.dumps(rows[i:i + BATCH]).encode("utf-8")
-        req = urllib.request.Request(
-            f"{PROJECT_URL}/rest/v1/pastq_theory?on_conflict=id", data=body, method="POST",
-            headers={"apikey": key, "Authorization": f"Bearer {key}", "Content-Type": "application/json",
-                     "Prefer": "resolution=merge-duplicates,return=minimal"})
-        try:
-            urllib.request.urlopen(req, timeout=60).read()
-        except urllib.error.HTTPError as e:
-            sys.exit(f"Upload failed at rows {i}-{i + BATCH}: HTTP {e.code} {e.read().decode('utf-8', 'replace')[:300]}")
-        print(f"  uploaded {min(i + BATCH, len(rows))}/{len(rows)}", flush=True)
+    # Rows that arrive WITHOUT an answer must never blank an answer that is already stored (an AI draft or a confirmed one),
+    # so they are sent without the answer columns; a re-import then only refreshes the question text, picture and source.
+    with_ans = [r for r in rows if has_answer(r)]
+    without = [{k: v for k, v in r.items() if k not in ("answer", "answer_status")} for r in rows if not has_answer(r)]
+    done = 0
+    for name, group in (("with answers", with_ans), ("without answers", without)):
+        for i in range(0, len(group), BATCH):
+            post(group[i:i + BATCH], key, name)
+            done += len(group[i:i + BATCH])
+            print(f"  uploaded {done}/{len(rows)}", flush=True)
 
 
 def main():
