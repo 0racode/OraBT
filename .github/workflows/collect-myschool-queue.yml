@@ -1,0 +1,125 @@
+name: Collect MySchool queue
+# One run that collects, in order: (1) theory for the subjects the app lacks, (2) practical for every subject,
+# (3) objective questions for the subjects the app lacks. It first waits for the earlier "Collect MySchool theory questions" run
+# to finish so MySchool never sees two collectors at once. Same permission and politeness as the other collectors
+# (written permission, credit + link to myschool.ng, one request every few seconds, honest User-Agent).
+# Results go to the `collected` branch: myschool-theory/run-<id>1.jsonl (theory), run-<id>2.jsonl (practical) and myschool/run-<id>3.jsonl (objective).
+on:
+  workflow_dispatch:
+    inputs:
+      wait_for_run:
+        description: "Run id to wait for before starting (0 = start now)"
+        required: true
+        default: "0"
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  wait:
+    runs-on: ubuntu-latest
+    timeout-minutes: 358
+    steps:
+      - name: Wait for the other collector
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WAIT_FOR: ${{ github.event.inputs.wait_for_run }}
+        run: |
+          [ "$WAIT_FOR" = "0" ] && exit 0
+          case "$WAIT_FOR" in *[!0-9]*) echo "bad run id"; exit 1;; esac
+          for i in $(seq 1 350); do
+            s=$(gh api "repos/${{ github.repository }}/actions/runs/$WAIT_FOR" --jq .status)
+            echo "run $WAIT_FOR is $s"
+            [ "$s" = "completed" ] && exit 0
+            sleep 60
+          done
+          echo "still running after the wait limit; starting anyway is not safe, so stopping"; exit 1
+  theory:
+    needs: [wait]
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install requests beautifulsoup4
+      - name: Theory questions
+        env:
+          SUBJECTS: "animal-husbandry fine-arts music french yoruba igbo arabic home-economics hausa book-keeping data-processing catering-craft-practice computer-studies marketing physical-education office-practice technical-drawing food-and-nutrition home-management further-mathematics history insurance accounting-principles-of-accounts"
+          KIND: theory
+          MAX_MINUTES: "330"
+
+        run: python tools/collect_myschool_theory.py
+      - name: Save results on the data branch
+        if: always()
+        run: |
+          set -e
+          cp out/myschool-theory.jsonl /tmp/result.jsonl
+          git config user.name "collector"; git config user.email "collector@users.noreply.github.com"
+          git fetch origin collected || true
+          if git rev-parse --verify origin/collected >/dev/null 2>&1; then git checkout -B collected origin/collected; else git checkout --orphan collected; git rm -rf . >/dev/null 2>&1 || true; fi
+          mkdir -p myschool-theory
+          cp /tmp/result.jsonl "myschool-theory/run-${{ github.run_id }}1.jsonl"
+          git add myschool-theory
+          git commit -m "MySchool theory questions (queue run ${{ github.run_id }})"
+          git pull --rebase origin collected || true
+          git push origin collected
+
+  practical:
+    needs: [wait, theory]
+    if: ${{ always() && needs.wait.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install requests beautifulsoup4
+      - name: Practical questions
+        env:
+          SUBJECTS: "biology chemistry physics mathematics english-language economics government literature-in-english commerce geography agricultural-science civic-education christian-religious-knowledge-crk islamic-religious-knowledge-irk accounting-principles-of-accounts history insurance further-mathematics animal-husbandry fine-arts music french yoruba igbo arabic home-economics hausa book-keeping data-processing catering-craft-practice computer-studies marketing physical-education office-practice technical-drawing food-and-nutrition home-management"
+          KIND: practical
+          MAX_MINUTES: "330"
+
+        run: python tools/collect_myschool_theory.py
+      - name: Save results on the data branch
+        if: always()
+        run: |
+          set -e
+          cp out/myschool-theory.jsonl /tmp/result.jsonl
+          git config user.name "collector"; git config user.email "collector@users.noreply.github.com"
+          git fetch origin collected || true
+          if git rev-parse --verify origin/collected >/dev/null 2>&1; then git checkout -B collected origin/collected; else git checkout --orphan collected; git rm -rf . >/dev/null 2>&1 || true; fi
+          mkdir -p myschool-theory
+          cp /tmp/result.jsonl "myschool-theory/run-${{ github.run_id }}2.jsonl"
+          git add myschool-theory
+          git commit -m "MySchool practical questions (queue run ${{ github.run_id }})"
+          git pull --rebase origin collected || true
+          git push origin collected
+
+  objective:
+    needs: [wait, theory, practical]
+    if: ${{ always() && needs.wait.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install requests beautifulsoup4
+      - name: Objective questions
+        env:
+          SUBJECTS: "animal-husbandry fine-arts music french yoruba igbo arabic home-economics hausa book-keeping data-processing catering-craft-practice computer-studies marketing physical-education office-practice technical-drawing food-and-nutrition home-management further-mathematics history"
+          EXAM_TYPES: "jamb waec neco"
+          MAX_MINUTES: "330"
+
+        run: python tools/collect_myschool.py
+      - name: Save results on the data branch
+        if: always()
+        run: |
+          set -e
+          cp out/myschool.jsonl /tmp/result.jsonl
+          git config user.name "collector"; git config user.email "collector@users.noreply.github.com"
+          git fetch origin collected || true
+          if git rev-parse --verify origin/collected >/dev/null 2>&1; then git checkout -B collected origin/collected; else git checkout --orphan collected; git rm -rf . >/dev/null 2>&1 || true; fi
+          mkdir -p myschool
+          cp /tmp/result.jsonl "myschool/run-${{ github.run_id }}3.jsonl"
+          git add myschool
+          git commit -m "MySchool objective questions (queue run ${{ github.run_id }})"
+          git pull --rebase origin collected || true
+          git push origin collected

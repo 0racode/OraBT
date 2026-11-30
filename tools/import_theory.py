@@ -19,6 +19,9 @@ PROJECT_URL = os.environ.get("SUPABASE_URL", "https://wyzswbklytklzbcmihsh.supab
 TYPE_MAP = {"jamb": "utme", "waec": "wassce", "wassce": "wassce", "utme": "utme", "neco": "neco",
             "post-utme": "post-utme", "postutme": "post-utme", "post utme": "post-utme"}
 KINDS = {"theory", "practical"}
+SUBJECT_ALIASES = {"christian religious knowledge crk": "Christian Religious Studies", "islamic religious knowledge irk": "Islamic Religious Studies",
+                   "literature in english": "Literature in English", "accounts principles of accounts": "Accounting",
+                   "accounting principles of accounts": "Accounting", "food and nutrition": "Food and Nutrition"}
 BATCH = 200
 
 
@@ -64,6 +67,7 @@ def clean_parts(raw, problems, where):
 def build(raw, n, problems):
     where = f"row {n}"
     subject = norm(raw.get("subject"))
+    subject = SUBJECT_ALIASES.get(subject.lower(), subject)
     question = str(raw.get("question") or "").strip()
     parts = clean_parts(raw.get("parts"), problems, where)
     if not subject:

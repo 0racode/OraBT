@@ -17,7 +17,7 @@ MAX_MINUTES = float(os.environ.get("MAX_MINUTES", "300"))
 IDS_FILE = os.environ.get("IDS_FILE", "")
 SUBJECTS = os.environ.get("SUBJECTS", "").split()
 TYPES = os.environ.get("EXAM_TYPES", "jamb").split()
-YEARS = os.environ.get("YEARS", "").split()
+YEARS = os.environ.get("YEARS", "").split() or [""]
 MAX_PAGES = int(os.environ.get("MAX_PAGES", "40"))
 START = time.time()
 S = requests.Session(); S.headers["User-Agent"] = UA
@@ -46,7 +46,8 @@ def get(url):
 def list_ids(subject, etype, year):
     ids, seen = [], set()
     for page in range(1, MAX_PAGES + 1):
-        q = {"exam_type": etype, "exam_year": year}
+        q = {"exam_type": etype}
+        if year: q["exam_year"] = year
         if page > 1: q["page"] = page
         html = get(f"{SITE}/classroom/{subject}?{urllib.parse.urlencode(q)}")
         if html is None: break
