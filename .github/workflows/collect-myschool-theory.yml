@@ -25,16 +25,54 @@ on:
         description: "Stop after this many minutes"
         required: true
         default: "20"
+      start_page:
+        description: "First list page to read (61 = skip the first 300 questions of each subject, already collected)"
+        required: false
+        default: "1"
+      skip_collected:
+        description: "yes = skip questions already saved on the collected branch"
+        required: false
+        default: "yes"
+      wait_for_run:
+        description: "Run id to wait for before starting (0 = start now), so two collectors never overlap"
+        required: false
+        default: "0"
 
 permissions:
   contents: write
+  actions: read
 
 jobs:
-  collect:
+  wait:
     runs-on: ubuntu-latest
-    timeout-minutes: 350
+    timeout-minutes: 358
+    steps:
+      - name: Wait for the other collector
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WAIT_FOR: ${{ github.event.inputs.wait_for_run }}
+        run: |
+          [ -z "$WAIT_FOR" ] && exit 0
+          [ "$WAIT_FOR" = "0" ] && exit 0
+          case "$WAIT_FOR" in *[!0-9]*) echo "bad run id"; exit 1;; esac
+          for i in $(seq 1 350); do
+            s=$(gh api "repos/${{ github.repository }}/actions/runs/$WAIT_FOR" --jq .status)
+            echo "run $WAIT_FOR is $s"
+            [ "$s" = "completed" ] && exit 0
+            sleep 60
+          done
+          echo "still running after the wait limit; stopping rather than overlapping"; exit 1
+  collect:
+    needs: [wait]
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        if: ${{ github.event.inputs.skip_collected != 'no' }}
+        with:
+          ref: collected
+          path: known
       - run: pip install requests beautifulsoup4
       - name: Collect
         env:
@@ -43,6 +81,8 @@ jobs:
           EXAM_TYPES: ${{ github.event.inputs.exam_types }}
           YEARS: ${{ github.event.inputs.years }}
           MAX_MINUTES: ${{ github.event.inputs.max_minutes }}
+          START_PAGE: ${{ github.event.inputs.start_page }}
+          KNOWN_DIR: ${{ github.event.inputs.skip_collected != 'no' && 'known/myschool-theory' || '' }}
         run: python tools/collect_myschool_theory.py
       - name: Save results on the data branch
         if: always()
