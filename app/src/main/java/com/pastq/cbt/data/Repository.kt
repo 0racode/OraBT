@@ -14,12 +14,18 @@ class Repository(private val context: Context, private val db: AppDatabase) {
     val subjectCounts: Flow<List<SubjectCount>> = qDao.subjectCounts()
     val results: Flow<List<ExamResultEntity>> = rDao.all()
 
-    /** Imports the bundled questions on first launch. Safe to call repeatedly. */
+    /**
+     * Imports the bundled questions on first launch. After an app update that ships a bigger bundle, the questions this
+     * phone does not have yet (new subjects, pictures, maths) are added without touching the ones already stored.
+     */
     suspend fun ensureSeeded() = withContext(Dispatchers.IO) {
-        if (qDao.count() > 0) return@withContext
+        val prefs = context.getSharedPreferences("bank", Context.MODE_PRIVATE)
+        val first = qDao.count() == 0
+        if (!first && prefs.getInt("bundle", 0) >= BUNDLE_VERSION) return@withContext
         val text = context.assets.open("questions.json").bufferedReader().use { it.readText() }
         val items = Json { ignoreUnknownKeys = true }.decodeFromString<List<QuestionEntity>>(text)
-        items.chunked(500).forEach { qDao.insertAll(it) }
+        items.chunked(500).forEach { if (first) qDao.insertAll(it) else qDao.insertMissing(it) }
+        prefs.edit().putInt("bundle", BUNDLE_VERSION).apply()
     }
 
     suspend fun types(subject: String) = qDao.types(subject)
@@ -179,5 +185,8 @@ class Repository(private val context: Context, private val db: AppDatabase) {
         SyncResult(qDao.countFor(subjectName) - before, calls, error)
     }
 }
+
+/** Raise this whenever app/src/main/assets/questions.json gains questions, so installed apps top up from it. */
+private const val BUNDLE_VERSION = 2
 
 data class SyncResult(val added: Int, val calls: Int, val error: String?)

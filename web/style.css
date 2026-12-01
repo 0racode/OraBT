@@ -114,3 +114,8 @@ input.text { font: inherit; color: var(--text); background: var(--card); border:
 label.field input[type=checkbox] { width: 22px; height: 22px; flex: none; }
 
 .qimg { max-width: 100%; height: auto; border-radius: 8px; margin: .4rem 0; display: block; }
+
+/* maths (KaTeX) inside questions and options */
+.opt > span:last-child, .qtext { min-width: 0; overflow-wrap: anywhere; }
+.qtext .katex-display, .opt .katex-display { overflow-x: auto; overflow-y: hidden; margin: .4em 0; }
+.katex { font-size: 1.05em; }

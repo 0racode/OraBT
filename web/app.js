@@ -47,8 +47,7 @@ const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 const KEEP = new Set(['b', 'strong', 'i', 'em', 'u', 'sub', 'sup']);
 const DROP = new Set(['span', 'div', 'font', 'a', 'ul', 'ol', 'li', 'table', 'tr', 'td', 'th', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'center', 'o:p', 'img']);
 /** Only b/i/u/sub/sup/br are ever output as markup; everything else is escaped text, so bank text can't inject HTML. */
-function rich(input) {
-  const src = decodeEntities(String(input == null ? '' : input).trim());
+function richText(src) {
   const re = /<\/?\s*([A-Za-z][A-Za-z0-9:]*)\b[^>]*>/g;
   let out = '', pos = 0, m;
   while ((m = re.exec(src))) {
@@ -63,6 +62,30 @@ function rich(input) {
   }
   out += esc(src.slice(pos));
   return out.replace(/\n/g, '<br>');
+}
+/** Maths written as \( ... \) or \[ ... \] is drawn with the bundled KaTeX (works offline). A single $ is money, never maths. */
+function mathHtml(tex, display) {
+  const t = tex.replace(/\u00a0/g, ' ').trim();
+  try {
+    if (window.katex) return window.katex.renderToString(t, { displayMode: display, throwOnError: false, trust: false, strict: 'ignore', output: 'htmlAndMathml' });
+  } catch (e) { /* fall through to plain text */ }
+  return `<code>${esc(t)}</code>`;
+}
+function rich(input) {
+  const src = decodeEntities(String(input == null ? '' : input).trim());
+  const re = /\\\(([\s\S]+?)\\\)|\\\[([\s\S]+?)\\\]/g;
+  let out = '', pos = 0, m;
+  while ((m = re.exec(src))) {
+    out += richText(src.slice(pos, m.index));
+    out += m[1] !== undefined ? mathHtml(m[1], false) : mathHtml(m[2], true);
+    pos = re.lastIndex;
+  }
+  return out + richText(src.slice(pos));
+}
+/** Picture links (one per line) saved with a question. Only https links are used. */
+function picsHtml(q) {
+  return String((q && q.image) || '').split('\n').map((u) => u.trim()).filter((u) => /^https:\/\//.test(u))
+    .map((u) => `<img class="qimg" src="${esc(u)}" alt="Picture for this question" loading="lazy" referrerpolicy="no-referrer">`).join('');
 }
 
 /* ---------- data ---------- */
@@ -200,7 +223,7 @@ function practiceRun() {
     <div class="progress"><i style="width:${pct(p.i + 1, p.list.length)}%"></i></div>
     <div class="qmeta"><span>Question ${p.i + 1} of ${p.list.length}</span><span>${[typeLabel(q.type), q.year].filter(Boolean).join(' · ')}</span></div>
     ${q.section && q.section.trim() ? `<div class="section">${rich(q.section)}</div>` : ''}
-    <div class="qtext">${rich(q.question)}</div>${opts}${feedback}
+    <div class="qtext">${rich(q.question)}</div>${picsHtml(q)}${opts}${feedback}
   </div>
   <div class="footer"><div class="row">
     <button class="grow" data-act="pPrev"${p.i === 0 ? ' disabled' : ''}>Previous</button>
@@ -327,7 +350,7 @@ function examRun() {
       <div class="progress"><i style="width:${pct(answered, e.qs.length)}%"></i></div>
       <div class="qmeta"><span>Question ${k + 1} of ${g.idxs.length}</span><span>${gAnswered}/${g.idxs.length} answered${groups.length > 1 ? ` · ${answered}/${e.qs.length} in all` : ''}</span></div>
       ${q.section && q.section.trim() ? `<div class="section">${rich(q.section)}</div>` : ''}
-      <div class="qtext">${rich(q.question)}</div>${opts}
+      <div class="qtext">${rich(q.question)}</div>${picsHtml(q)}${opts}
     </div>
     <div class="footer"><div class="row">
       <button class="grow" data-act="xPrev"${e.i === 0 ? ' disabled' : ''}>Previous</button>
@@ -422,7 +445,7 @@ function reviewView() {
       const right = String(r.q.answer || '').trim().toLowerCase()[0];
       return `<div class="card" id="rv${r.gi}"><div class="qmeta"><span>${esc(r.q.subject)} · Q${r.n}</span><span>${!r.picked ? 'Not answered' : isRight(r.q, r.picked) ? '✓ Correct' : '✗ Wrong'}</span></div>
       ${r.q.section && r.q.section.trim() ? `<div class="section">${rich(r.q.section)}</div>` : ''}
-      <div class="qtext" style="font-size:1rem">${rich(r.q.question)}</div>
+      <div class="qtext" style="font-size:1rem">${rich(r.q.question)}</div>${picsHtml(r.q)}
       ${optionsOf(r.q).map((l) => `<div class="opt ${l === right ? 'right' : l === r.picked ? 'wrong' : ''}"><span class="l">${l.toUpperCase()}</span><span>${rich(r.q[l])}</span></div>`).join('')}
       ${r.q.solution && r.q.solution.trim() ? `<div class="note info"><b>Explanation</b><br>${rich(r.q.solution)}</div>` : ''}</div>`;
     }).join('') : '<p class="muted">No questions in this filter.</p>'}</div>`;

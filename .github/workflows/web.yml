@@ -32,7 +32,8 @@ jobs:
           # One copy of the question bank, shared with the Android app.
           cp app/src/main/assets/questions.json site/questions.json
           # New cache name each deploy so phones pick up updates.
-          sed -i "s/pastq-web-1/pastq-web-${GITHUB_RUN_NUMBER}/" site/sw.js
+          sed -i "s/pastq-web-[0-9]*/pastq-web-${GITHUB_RUN_NUMBER}/" site/sw.js
+          grep -q "pastq-web-${GITHUB_RUN_NUMBER}" site/sw.js
           touch site/.nojekyll
 
       - uses: actions/configure-pages@v5

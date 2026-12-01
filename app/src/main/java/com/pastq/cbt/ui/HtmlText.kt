@@ -110,6 +110,10 @@ fun HtmlText(
     prefix: String = "",
     suffix: String = "",
 ) {
+    if (MathSyntax.has(text)) {
+        MathText(text, modifier, style, color, fontWeight, prefix, suffix)
+        return
+    }
     val annotated = remember(text, prefix, suffix) {
         buildAnnotatedString { append(prefix); append(Html.toAnnotated(text.trim())); append(suffix) }
     }

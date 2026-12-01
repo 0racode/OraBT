@@ -13,6 +13,7 @@ import coil.ImageLoaderFactory
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import com.pastq.cbt.update.Updater
+import ru.noties.jlatexmath.JLatexMathAndroid
 
 private val MIGRATION_1_2 = object : Migration(1, 2) {
     override fun migrate(db: SupportSQLiteDatabase) {
@@ -59,6 +60,8 @@ class CbtApplication : Application(), ImageLoaderFactory {
 
     override fun onCreate() {
         super.onCreate()
+        // If the maths typesetter cannot start, formulas fall back to plain text instead of stopping the app.
+        runCatching { JLatexMathAndroid.init(this) }
         Updater.init(this)
         AuthManager.init(this)
         LiveManager.init(this)
