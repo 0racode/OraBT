@@ -1,6 +1,27 @@
 // Offline support: the app files and the question bank are kept on the phone after the first visit.
-const VERSION = 'pastq-web-8';
-const SHELL = ['./', 'index.html', 'app.js', 'live.js', 'theory.js', 'style.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/apple-touch-icon.png'];
+const VERSION = 'pastq-web-9';
+const SHELL = ['./', 'index.html', 'app.js', 'live.js', 'theory.js', 'style.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/apple-touch-icon.png',
+  'vendor/katex/katex.min.js', 'vendor/katex/katex.min.css',
+  'vendor/katex/fonts/KaTeX_AMS-Regular.woff2',
+  'vendor/katex/fonts/KaTeX_Caligraphic-Bold.woff2',
+  'vendor/katex/fonts/KaTeX_Caligraphic-Regular.woff2',
+  'vendor/katex/fonts/KaTeX_Fraktur-Bold.woff2',
+  'vendor/katex/fonts/KaTeX_Fraktur-Regular.woff2',
+  'vendor/katex/fonts/KaTeX_Main-Bold.woff2',
+  'vendor/katex/fonts/KaTeX_Main-BoldItalic.woff2',
+  'vendor/katex/fonts/KaTeX_Main-Italic.woff2',
+  'vendor/katex/fonts/KaTeX_Main-Regular.woff2',
+  'vendor/katex/fonts/KaTeX_Math-BoldItalic.woff2',
+  'vendor/katex/fonts/KaTeX_Math-Italic.woff2',
+  'vendor/katex/fonts/KaTeX_SansSerif-Bold.woff2',
+  'vendor/katex/fonts/KaTeX_SansSerif-Italic.woff2',
+  'vendor/katex/fonts/KaTeX_SansSerif-Regular.woff2',
+  'vendor/katex/fonts/KaTeX_Script-Regular.woff2',
+  'vendor/katex/fonts/KaTeX_Size1-Regular.woff2',
+  'vendor/katex/fonts/KaTeX_Size2-Regular.woff2',
+  'vendor/katex/fonts/KaTeX_Size3-Regular.woff2',
+  'vendor/katex/fonts/KaTeX_Size4-Regular.woff2',
+  'vendor/katex/fonts/KaTeX_Typewriter-Regular.woff2'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
