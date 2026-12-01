@@ -5,6 +5,9 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 // confirms it (optionally after editing) or discards it. Only the main admin may use this function (same admin token as
 // pastq-live, from admin_login). The AI only answers questions that already exist in pastq_theory; it never invents questions.
 //
+// The scheduled job (pg_cron, every 10 minutes) may call only "draft" and "status", with header x-job-token (name "theory-draft"
+// in pastq_jobs, same pattern as the other jobs). It can never confirm, discard or read drafts: that stays with the main admin.
+//
 // Actions (POST JSON {action, ...}, header x-admin-token):
 //   status                      counts of questions by answer state
 //   draft {limit?}              draft answers for up to `limit` (max 8) questions that have no answer yet and no picture
@@ -45,6 +48,12 @@ async function isMainAdmin(req: Request): Promise<boolean> {
   if (t.length < 20) return false;
   const rows = await get(`pastq_admin_tokens?token_hash=eq.${await sha256(t)}&expires_at=gt.${enc(new Date().toISOString())}&select=account_id`);
   return rows.length === 1 && rows[0].account_id == null;
+}
+
+// The scheduled drafting job: header x-job-token must match the "theory-draft" token in pastq_jobs.
+async function isDraftJob(req: Request): Promise<boolean> {
+  const t = req.headers.get("x-job-token") ?? "";
+  return t.length >= 20 && (await get(`pastq_jobs?name=eq.theory-draft&token=eq.${enc(t)}&select=name`)).length > 0;
 }
 
 // ---------- Gemini ----------
@@ -107,10 +116,13 @@ async function usedToday(): Promise<{ day: string; used: number }> {
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return fail("POST only.", 405);
-  if (!(await isMainAdmin(req))) return fail("Admin sign-in needed.", 401);
+  const admin = await isMainAdmin(req);
+  const job = !admin && (await isDraftJob(req));
+  if (!admin && !job) return fail("Admin sign-in needed.", 401);
   let body: any;
   try { body = await req.json(); } catch { return fail("Bad request."); }
   const action = String(body?.action ?? "");
+  if (job && action !== "draft" && action !== "status") return fail("Admin sign-in needed.", 401);
 
   try {
     if (action === "status") {
@@ -133,7 +145,11 @@ Deno.serve(async (req) => {
       let { day, used } = await usedToday();
       if (used >= DAILY_LIMIT) return fail("The AI has reached its limit for today.", 429);
       // Questions that have a picture are left alone: the AI cannot see it, so a drafted answer would be a guess.
-      const rows = await get(`pastq_theory?answer=eq.&image=eq.&select=id,subject,exam_type,year,kind,number,question,parts&order=id.asc&limit=${limit}`);
+      // The scheduled job starts at a random place among the first 40 waiting questions, so one question the AI keeps
+      // failing on (for example a blocked or empty reply) can never hold up the whole queue.
+      const skip = job ? Math.floor(Math.random() * 40) : 0;
+      let rows = await get(`pastq_theory?answer=eq.&image=eq.&select=id,subject,exam_type,year,kind,number,question,parts&order=id.asc&limit=${limit}&offset=${skip}`);
+      if (!rows.length && skip) rows = await get(`pastq_theory?answer=eq.&image=eq.&select=id,subject,exam_type,year,kind,number,question,parts&order=id.asc&limit=${limit}`);
       let drafted = 0, unsure = 0; const errors: string[] = [];
       for (const q of rows) {
         if (used >= DAILY_LIMIT) break;
