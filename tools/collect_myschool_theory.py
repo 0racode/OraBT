@@ -8,9 +8,10 @@ answer on these pages, so `answer` is left empty (answers are drafted separately
 One request every DELAY seconds, honest User-Agent, stops after MAX_MINUTES.
 
 Env: SUBJECTS (slugs, space separated, required), KIND (theory|practical, default theory), EXAM_TYPES (default: any),
-     YEARS (default: any), MAX_PAGES, MAX_MINUTES, DELAY.
+     YEARS (default: any), MAX_PAGES, START_PAGE (default 1), MAX_MINUTES, DELAY,
+     KNOWN_DIR (folder of earlier *.jsonl results: questions already collected there are not fetched or written again).
 """
-import json, os, re, sys, time, urllib.parse
+import glob, json, os, re, sys, time, urllib.parse
 import requests
 from bs4 import BeautifulSoup
 
@@ -18,7 +19,9 @@ SITE = "https://myschool.ng"
 UA = "PastQ-CBT-research (free educational app; contact via github.com/0racode/OraBT)"
 DELAY = float(os.environ.get("DELAY", "3.5"))
 MAX_MINUTES = float(os.environ.get("MAX_MINUTES", "300"))
-MAX_PAGES = int(os.environ.get("MAX_PAGES", "60"))
+MAX_PAGES = int(os.environ.get("MAX_PAGES", "400"))
+START_PAGE = max(1, int(os.environ.get("START_PAGE", "1") or "1"))
+KNOWN_DIR = os.environ.get("KNOWN_DIR", "").strip()
 KIND = os.environ.get("KIND", "theory").strip().lower() or "theory"
 SUBJECTS = os.environ.get("SUBJECTS", "").split()
 TYPES = os.environ.get("EXAM_TYPES", "").split() or [""]
@@ -83,7 +86,7 @@ def list_page_ids(html, subject):
 
 def list_ids(subject, etype, year):
     ids, seen = [], set()
-    for page in range(1, MAX_PAGES + 1):
+    for page in range(START_PAGE, MAX_PAGES + 1):
         q = {"type": KIND}
         if etype: q["exam_type"] = etype
         if year: q["exam_year"] = year
@@ -141,6 +144,16 @@ def main():
     if os.path.exists(path):
         for line in open(path):
             done.add(json.loads(line)["src_id"])
+    if KNOWN_DIR:
+        for known in glob.glob(os.path.join(KNOWN_DIR, "*.jsonl")):
+            for line in open(known, encoding="utf-8"):
+                try:
+                    r = json.loads(line)
+                except ValueError:
+                    continue
+                if r.get("kind") == KIND and r.get("src_id"):
+                    done.add(str(r["src_id"]))
+        print(f"{len(done)} {KIND} questions already collected earlier; they will be skipped.", flush=True)
     with open(path, "a") as f:
         for subject in SUBJECTS:
             for etype in TYPES:
