@@ -2,6 +2,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 
 // Temporary: loads a MySchool collection file from the project's public data branch (written permission on file).
 // mode "images": only attaches picture links to questions that are already in the library.
+// mode "sections": only fills in the instruction/passage (section) of questions already in the library that have none.
 // Most questions have 4 options (a-d); NECO ones commonly have a 5th (e), kept when present.
 const URL_ = Deno.env.get("SUPABASE_URL")!;
 const KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -26,6 +27,9 @@ const TYPE: Record<string, string> = { jamb: "utme", waec: "wassce", neco: "neco
 const clean = (s: unknown) => String(s ?? "").replace(/\s+/g, " ").trim();
 const pics = (s: unknown) => String(s ?? "").split("\n").map((u) => u.trim()).filter((u) => /^https:\/\/myschool\.ng\/storage\/classroom\//.test(u)).join("\n");
 
+// Instruction/passage text shown above a question. Keeps line breaks and the light markup the apps understand (b, i, u, sub, sup).
+const sec = (s: unknown) => String(s ?? "").replace(/\r/g, "").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim().slice(0, 20000);
+
 async function work(file: string, mode: string) {
   console.log("start", file, mode);
   const r = await fetch(`https://raw.githubusercontent.com/0racode/OraBT/collected/myschool/${file}`, { signal: AbortSignal.timeout(30000) });
@@ -47,6 +51,21 @@ async function work(file: string, mode: string) {
     return;
   }
 
+  if (mode === "sections") {
+    const items = rows.map((x) => ({ id: `ms${x.src_id}`, section: sec(x.section) })).filter((x) => x.section);
+    console.log("sections", items.length);
+    let total = 0;
+    for (let i = 0; i < items.length; i += 100) {
+      const res = await rest("rpc/pastq_set_sections", { method: "POST", body: JSON.stringify({ items: items.slice(i, i + 100) }) });
+      const t = await res.text();
+      console.log("sections batch", i, res.status, t.slice(0, 100));
+      if (!res.ok) return;
+      total += Number(t) || 0;
+    }
+    console.log("done, filled", total);
+    return;
+  }
+
   const out: any[] = [];
   const ids = new Set<string>();
   for (const x of rows) {
@@ -55,13 +74,21 @@ async function work(file: string, mode: string) {
     if (!subject || !type) continue;
     const e = clean(x.e);
     const q = { question: clean(x.question), a: clean(x.a), b: clean(x.b), c: clean(x.c), d: clean(x.d), e, answer: String(x.answer ?? "").toLowerCase() };
-    if (q.question.length < 10 || !q.a || !q.b || !q.c || !q.d || !["a", "b", "c", "d", "e"].includes(q.answer)) continue;
+    // Short questions are real (a Yoruba or Hausa phrase, a single word, an IPA sound), so they are kept. Skipped: an empty
+    // stem and text with no letter in it. A bare number such as "...1..." or "-71-" is a gap in a passage: kept only when the
+    // question comes with that passage (section). A stem that is only punctuation but comes with a picture (the question IS
+    // the picture) gets a standing instruction.
+    const section = sec(x.section);
+    const gap = /^[\s.\-_]*\d+[\s.\-_]*$/.test(q.question);
+    if (/^[\s.\-_]*$/.test(q.question) && pics(x.image)) q.question = "Study the picture, then choose the correct answer.";
+    else if (q.question.length < 3 || (gap && !section) || (!gap && !/\p{L}/u.test(q.question))) continue;
+    if (!q.a || !q.b || !q.c || !q.d || ["a", "b", "c", "d", "e"].indexOf(q.answer) < 0) continue;
     if (q.answer === "e" && !q.e) continue;
     const id = `ms${x.src_id}`;
     if (ids.has(id)) continue;
     ids.add(id);
     const sol = clean(x.explanation);
-    out.push({ id, subject, ...q, section: "", solution: sol.length >= 20 ? sol : "", type, year: String(x.year ?? ""), image: pics(x.image), review_status: "unchecked" });
+    out.push({ id, subject, ...q, section, solution: sol.length >= 20 ? sol : "", type, year: String(x.year ?? ""), image: pics(x.image), review_status: "unchecked" });
   }
   console.log("prepared", out.length);
   for (let i = 0; i < out.length; i += 500) {
@@ -79,7 +106,7 @@ Deno.serve(async (req) => {
   const body = await req.json().catch(() => ({}));
   const file = String(body.file ?? "");
   if (!/^run-\d+\.jsonl$/.test(file)) return new Response(JSON.stringify({ error: "bad file" }), { status: 400 });
-  const mode = body.mode === "images" ? "images" : "full";
+  const mode = body.mode === "images" ? "images" : body.mode === "sections" ? "sections" : "full";
   const p = work(file, mode).catch((e) => console.log("FAILED", (e as Error).message));
   const rt = (globalThis as any).EdgeRuntime;
   if (rt?.waitUntil) rt.waitUntil(p);

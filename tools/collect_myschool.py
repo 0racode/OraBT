@@ -15,6 +15,7 @@ UA = "PastQ-CBT-research (free educational app; contact via github.com/0racode/O
 DELAY = float(os.environ.get("DELAY", "3.5"))
 MAX_MINUTES = float(os.environ.get("MAX_MINUTES", "300"))
 IDS_FILE = os.environ.get("IDS_FILE", "")
+SECTIONS_ONLY = os.environ.get("SECTIONS_ONLY", "") == "1"  # with IDS_FILE: save every page read (with its section), not only those with pictures
 SUBJECTS = os.environ.get("SUBJECTS", "").split()
 TYPES = os.environ.get("EXAM_TYPES", "jamb").split()
 YEARS = os.environ.get("YEARS", "").split() or [""]
@@ -22,7 +23,7 @@ MAX_PAGES = int(os.environ.get("MAX_PAGES", "40"))
 START = time.time()
 S = requests.Session(); S.headers["User-Agent"] = UA
 last = [0.0]
-stats = {"with_image": 0, "classroom_imgs_on_pages": 0, "requests": 0, "questions": 0, "skipped_image": 0, "skipped_options": 0, "errors": 0}
+stats = {"with_section": 0, "with_image": 0, "classroom_imgs_on_pages": 0, "requests": 0, "questions": 0, "skipped_image": 0, "skipped_options": 0, "errors": 0}
 
 def out_of_time():
     return (time.time() - START) / 60 > MAX_MINUTES
@@ -71,6 +72,43 @@ def find_images(soup):
             if u not in urls: urls.append(u)
     return urls
 
+def light_html(el):
+    """The instruction/passage block of a question as light markup: <b> <i> <u> <sub> <sup>, line breaks as \\n, nothing else."""
+    from bs4 import NavigableString, Tag
+    keep = {"b": "b", "strong": "b", "i": "i", "em": "i", "u": "u", "sub": "sub", "sup": "sup"}
+    out = []
+    def walk(node):
+        for ch in node.children:
+            if isinstance(ch, NavigableString):
+                out.append(str(ch).replace("\xa0", " "))
+            elif isinstance(ch, Tag):
+                name = ch.name.lower()
+                if name == "br": out.append("\n")
+                elif name in ("script", "style", "svg", "img"): continue
+                elif name in keep:
+                    out.append(f"<{keep[name]}>"); walk(ch); out.append(f"</{keep[name]}>")
+                else:
+                    walk(ch)
+                    if name in ("p", "div", "li", "tr"): out.append("\n\n")
+    walk(el)
+    text = "".join(out)
+    text = re.sub(r"[ \t]+\n", "\n", text)
+    text = re.sub(r"\n{3,}", "\n\n", text)
+    return text.strip()
+
+def find_section(soup, h1):
+    """Instruction and passage shown above the question (class prevent-copy), plus a 'From the novel' line when present."""
+    parts = []
+    for sib in h1.find_previous_siblings():
+        cls = " ".join(sib.get("class") or [])
+        if sib.name == "div" and "prevent-copy" in cls:
+            t = light_html(sib)
+            if t: parts.append(t)
+        elif sib.name == "a" and (sib.get("href") or "").startswith("/classroom/novels/"):
+            t = light_html(sib)
+            if t: parts.append(t)
+    return "\n\n".join(reversed(parts))
+
 def parse(html, subject, qid):
     soup = BeautifulSoup(html, "html.parser")
     h1 = soup.find("h1")
@@ -106,9 +144,11 @@ def parse(html, subject, qid):
     pics = find_images(soup)
     stats["classroom_imgs_on_pages"] += len([1 for im in soup.find_all("img") if "/storage/classroom/" in ((im.get("src") or "") + (im.get("srcset") or ""))])
     if pics: stats["with_image"] += 1
+    sec = find_section(soup, h1)
+    if sec: stats["with_section"] += 1
     return dict(src="myschool", src_id=qid, subject=subject, exam_type=etype, year=year, question=stem,
                 a=opts["a"], b=opts["b"], c=opts["c"], d=opts["d"], e=opts.get("e", ""), answer=ans, explanation=exp,
-                image="\n".join(pics))
+                image="\n".join(pics), section=sec)
 
 os.makedirs("out", exist_ok=True)
 done = set()
@@ -121,7 +161,7 @@ with open("out/myschool.jsonl", "a") as f:
             if qid in done or out_of_time(): continue
             html = get(f"{SITE}/classroom/{subject}/{qid}")
             rec = parse(html, subject, qid) if html else None
-            if rec and rec["image"]:
+            if rec and (SECTIONS_ONLY or rec["image"]):
                 f.write(json.dumps(rec, ensure_ascii=False) + "\n"); f.flush()
                 stats["questions"] += 1; done.add(qid)
     else:
