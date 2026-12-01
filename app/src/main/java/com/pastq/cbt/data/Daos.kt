@@ -16,6 +16,10 @@ interface QuestionDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(items: List<QuestionEntity>)
 
+    /** Adds questions this phone does not have yet and leaves every stored question (and its review status) untouched. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertMissing(items: List<QuestionEntity>)
+
     @Query("UPDATE questions SET reviewStatus = 'ok' WHERE reviewStatus = 'disputed'")
     suspend fun clearDisputed()
 

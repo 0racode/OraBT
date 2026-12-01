@@ -101,4 +101,6 @@ dependencies {
 
     // Question pictures (diagrams, graphs) with an on-phone cache
     implementation("io.coil-kt:coil-compose:2.7.0")
+    // Typesets the maths (\( ... \)) in questions on the phone, offline.
+    implementation("ru.noties:jlatexmath-android:0.2.0")
 }
