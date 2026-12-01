@@ -91,6 +91,18 @@ interface CloudService {
         @Body body: SyncRequest,
     ): SyncReply
 
+    /** Theory and practical questions (public, read-only). The raw body is parsed leniently in [TheoryApi]. */
+    @GET("rest/v1/pastq_theory")
+    suspend fun theory(
+        @Header("apikey") key: String,
+        @Header("Authorization") auth: String,
+        @Query("select") select: String,
+        @Query("subject") subject: String?,
+        @Query("order") order: String = "id.asc",
+        @Query("limit") limit: Int,
+        @Query("offset") offset: Int,
+    ): okhttp3.ResponseBody
+
     @GET("rest/v1/pastq_questions")
     suspend fun page(
         @Header("apikey") key: String,
