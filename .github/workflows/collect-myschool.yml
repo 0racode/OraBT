@@ -20,6 +20,10 @@ on:
         description: "Optional: file of 'subject id' lines (e.g. tools/ids/jamb.txt) to collect only pictures for those questions"
         required: false
         default: ""
+      sections_only:
+        description: "yes = with ids_file: save every page read together with its instruction/passage (section)"
+        required: false
+        default: "no"
       max_minutes:
         description: "Stop after this many minutes"
         required: true
@@ -41,6 +45,7 @@ jobs:
           EXAM_TYPES: ${{ github.event.inputs.exam_types }}
           YEARS: ${{ github.event.inputs.years }}
           IDS_FILE: ${{ github.event.inputs.ids_file }}
+          SECTIONS_ONLY: ${{ github.event.inputs.sections_only == 'yes' && '1' || '' }}
           MAX_MINUTES: ${{ github.event.inputs.max_minutes }}
         run: python tools/collect_myschool.py
       - name: Save results on the data branch
