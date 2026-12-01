@@ -44,6 +44,7 @@ import com.pastq.cbt.ui.HomeScreen
 import com.pastq.cbt.ui.PracticeScreen
 import com.pastq.cbt.ui.PracticeSetupScreen
 import com.pastq.cbt.ui.ResultScreen
+import com.pastq.cbt.ui.TheoryScreen
 
 class MainActivity : ComponentActivity() {
     private val noticePermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
@@ -96,8 +97,10 @@ class MainActivity : ComponentActivity() {
                                 onLeaderboard = { nav.navigate("leaderboard") },
                                 onAccount = { nav.navigate("account") },
                                 onLive = { nav.navigate("liveJoin") },
+                                onTheory = { nav.navigate("theory") },
                             )
                         }
+                        composable("theory") { TheoryScreen(onBack = { nav.popBackStack() }) }
                         composable("liveJoin") {
                             LiveJoinScreen(
                                 onBack = { nav.popBackStack() },

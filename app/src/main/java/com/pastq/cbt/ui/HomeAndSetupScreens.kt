@@ -113,6 +113,7 @@ fun HomeScreen(
     onLeaderboard: () -> Unit,
     onAccount: () -> Unit,
     onLive: () -> Unit,
+    onTheory: () -> Unit = {},
 ) {
     val account by AuthManager.account.collectAsStateWithLifecycle()
     val counts by repo.subjectCounts.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -149,6 +150,7 @@ fun HomeScreen(
                 Text("${counts.sumOf { it.count }} questions in ${counts.size} subjects, available offline")
                 Button(onClick = onPractice, modifier = Modifier.fillMaxWidth()) { Text("Practice by subject") }
                 Button(onClick = onExam, modifier = Modifier.fillMaxWidth()) { Text("Take a timed CBT exam") }
+                OutlinedButton(onClick = onTheory, modifier = Modifier.fillMaxWidth()) { Text("Theory & practical questions") }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     OutlinedButton(onClick = onLeaderboard, modifier = Modifier.weight(1f)) { Text("Leaderboard") }
                     OutlinedButton(onClick = onAccount, modifier = Modifier.weight(1f)) {
