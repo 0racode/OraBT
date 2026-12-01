@@ -22,9 +22,9 @@ jobs:
           SITE: ${{ github.event.inputs.site || 'https://myschool.ng' }}
           PATHS: ${{ github.event.inputs.paths }}
           TEXTLEN: "2500"
-          SNIPPET: ""
+          SNIPPET: "1"
           IMGS: "1"
-          NEEDLE: "an epiphyte"
-          BEFORE: "1500"
-          AFTER: "700"
+          NEEDLE: "exam_year="
+          BEFORE: "400"
+          AFTER: "3200"
         run: bash tools/probe.sh
