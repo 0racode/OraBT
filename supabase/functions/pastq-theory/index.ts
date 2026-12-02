@@ -18,6 +18,10 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 const URL = Deno.env.get("SUPABASE_URL")!;
 const KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const DAILY_LIMIT = 700;
+// OpenRouter fallback (used only when Gemini is busy or fails). Its own daily caps, counted in pastq_ai_usage.
+const OR_DAILY_USD = 3;      // stop using the fallback for the rest of the day once this much has been spent
+const OR_DAILY_CALLS = 1500; // and never more than this many fallback calls a day
+const OR_EST_USD = 0.002;    // assumed cost of a call when OpenRouter does not report one (deliberately high)
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -59,10 +63,18 @@ async function isDraftJob(req: Request): Promise<boolean> {
 // ---------- Gemini ----------
 let GEMINI_KEY: string | null | undefined = Deno.env.get("GEMINI_API_KEY");
 let model: string | null = Deno.env.get("GEMINI_MODEL") ?? null;
+let OR_KEY: string | null | undefined = Deno.env.get("OPENROUTER_API_KEY");
+let OR_MODEL = Deno.env.get("OPENROUTER_MODEL") ?? "google/gemini-2.5-flash-lite";
+async function secret(name: string): Promise<string> {
+  const r = await rest("rpc/pastq_secret", { method: "POST", body: JSON.stringify({ secret_name: name }) });
+  if (!r.ok) return "";
+  const v = await r.json();
+  return typeof v === "string" ? v : "";
+}
 async function loadKey() {
-  if (GEMINI_KEY) return;
-  const r = await rest("rpc/pastq_secret", { method: "POST", body: JSON.stringify({ secret_name: "GEMINI_API_KEY" }) });
-  if (r.ok) { const v = await r.json(); if (typeof v === "string" && v) GEMINI_KEY = v; }
+  if (!GEMINI_KEY) { const v = await secret("GEMINI_API_KEY"); if (v) GEMINI_KEY = v; }
+  if (!OR_KEY) { const v = await secret("OPENROUTER_API_KEY"); if (v) OR_KEY = v; }
+  if (!Deno.env.get("OPENROUTER_MODEL")) { const m = await secret("OPENROUTER_MODEL"); if (/^[a-z0-9._\/:-]{3,80}$/i.test(m)) OR_MODEL = m; }
 }
 async function discoverModel(): Promise<string | null> {
   const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=100", { headers: { "x-goog-api-key": GEMINI_KEY! } });
@@ -85,7 +97,7 @@ async function gemini(system: string, user: string, schema: unknown): Promise<an
         generationConfig: { temperature: 0.2, maxOutputTokens: 8000, responseMimeType: "application/json", responseSchema: schema },
       }),
     });
-    if (res.status === 429) throw new Error("The AI is busy. Try again in a minute.");
+    if (res.status === 429 || res.status === 503) throw new Error("The AI is busy. Try again in a minute.");
     if (res.status === 404 && attempt === 0) { const m = await discoverModel(); if (m && m !== model) { model = m; continue; } }
     if (!res.ok) throw new Error(`Gemini ${res.status}`);
     const data = await res.json();
@@ -93,6 +105,32 @@ async function gemini(system: string, user: string, schema: unknown): Promise<an
     return JSON.parse(text);
   }
   throw new Error("Gemini model not available");
+}
+
+// Same job through OpenRouter (OpenAI-style chat API). Returns the parsed {answer, confident} and what the call cost.
+async function openrouter(system: string, user: string): Promise<{ out: any; cost: number }> {
+  const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${OR_KEY}`, "Content-Type": "application/json", "X-Title": "PastQ CBT" },
+    body: JSON.stringify({
+      model: OR_MODEL,
+      temperature: 0.2,
+      max_tokens: 4000,
+      usage: { include: true },
+      response_format: { type: "json_object" },
+      messages: [
+        { role: "system", content: `${system}\nReply with JSON only, exactly: {"answer": string, "confident": boolean}.` },
+        { role: "user", content: user },
+      ],
+    }),
+  });
+  if (!res.ok) throw new Error(`OpenRouter ${res.status}`);
+  const data = await res.json();
+  const text = String(data?.choices?.[0]?.message?.content ?? "").replace(/^```(?:json)?\s*|\s*```$/g, "").trim();
+  const cost = Number(data?.usage?.cost);
+  let out: any;
+  try { out = JSON.parse(text); } catch { throw new Error("OpenRouter gave an unreadable reply"); }
+  return { out, cost: Number.isFinite(cost) && cost >= 0 ? cost : OR_EST_USD };
 }
 
 const SYSTEM = `You write model answers for Nigerian secondary-school past THEORY and PRACTICAL exam questions (WAEC, NECO, UTME, Post-UTME).
@@ -107,10 +145,10 @@ const SCHEMA = {
   required: ["answer", "confident"],
 };
 
-async function usedToday(): Promise<{ day: string; used: number }> {
+async function usedToday(): Promise<{ day: string; used: number; orCalls: number; orCost: number }> {
   const day = new Date().toISOString().slice(0, 10);
-  const ur = await get(`pastq_ai_usage?day=eq.${day}&select=calls`);
-  return { day, used: ur[0]?.calls ?? 0 };
+  const ur = await get(`pastq_ai_usage?day=eq.${day}&select=calls,or_calls,or_cost_usd`);
+  return { day, used: ur[0]?.calls ?? 0, orCalls: Number(ur[0]?.or_calls) || 0, orCost: Number(ur[0]?.or_cost_usd) || 0 };
 }
 
 Deno.serve(async (req) => {
@@ -134,30 +172,46 @@ Deno.serve(async (req) => {
         count("id=not.is.null"), count("answer=eq."), count("answer_status=eq.ai_draft"),
         count("answer_status=eq.confirmed"), count("answer=eq.&image=neq."),
       ]);
-      const { used } = await usedToday();
-      return json({ total, no_answer: none, ai_draft: drafts, confirmed, skipped_with_picture: withPicture, ai_calls_today: used, ai_daily_limit: DAILY_LIMIT });
+      const { used, orCalls, orCost } = await usedToday();
+      return json({
+        total, no_answer: none, ai_draft: drafts, confirmed, skipped_with_picture: withPicture, ai_calls_today: used, ai_daily_limit: DAILY_LIMIT,
+        fallback_calls_today: orCalls, fallback_usd_today: orCost, fallback_daily_usd_cap: OR_DAILY_USD, fallback_model: OR_MODEL,
+      });
     }
 
     if (action === "draft") {
       const limit = Math.min(8, Math.max(1, Number(body.limit) || 5));
       await loadKey();
-      if (!GEMINI_KEY) return fail("The AI helper isn't switched on yet.", 503);
-      let { day, used } = await usedToday();
-      if (used >= DAILY_LIMIT) return fail("The AI has reached its limit for today.", 429);
+      if (!GEMINI_KEY && !OR_KEY) return fail("The AI helper isn't switched on yet.", 503);
+      let { day, used, orCalls, orCost } = await usedToday();
+      const orOk = () => !!OR_KEY && orCalls < OR_DAILY_CALLS && orCost < OR_DAILY_USD;
+      if ((used >= DAILY_LIMIT || !GEMINI_KEY) && !orOk()) return fail("The AI has reached its limit for today.", 429);
       // Questions that have a picture are left alone: the AI cannot see it, so a drafted answer would be a guess.
       // The scheduled job starts at a random place among the first 40 waiting questions, so one question the AI keeps
       // failing on (for example a blocked or empty reply) can never hold up the whole queue.
       const skip = job ? Math.floor(Math.random() * 40) : 0;
       let rows = await get(`pastq_theory?answer=eq.&image=eq.&select=id,subject,exam_type,year,kind,number,question,parts&order=id.asc&limit=${limit}&offset=${skip}`);
       if (!rows.length && skip) rows = await get(`pastq_theory?answer=eq.&image=eq.&select=id,subject,exam_type,year,kind,number,question,parts&order=id.asc&limit=${limit}`);
-      let drafted = 0, unsure = 0; const errors: string[] = [];
+      let drafted = 0, unsure = 0, viaFallback = 0, geminiBusy = false; const errors: string[] = [];
       for (const q of rows) {
-        if (used >= DAILY_LIMIT) break;
+        // Gemini first; once it says busy, the rest of this batch goes straight to the fallback.
+        const useGemini = !!GEMINI_KEY && !geminiBusy && used < DAILY_LIMIT;
+        if (!useGemini && !orOk()) { errors.push("No AI available (Gemini busy or at its limit, fallback at its daily cap)"); break; }
         const parts = Array.isArray(q.parts) ? q.parts.map((p: any) => `(${p.label ?? ""}) ${p.text ?? ""}`).join("\n") : "";
         const prompt = `<question subject="${clip(q.subject, 60)}" exam="${clip(q.exam_type, 20)} ${clip(q.year, 6)}" paper="${clip(q.kind, 12)}" number="${clip(q.number, 10)}">\n${clip(q.question, 6000)}\n${clip(parts, 4000)}\n</question>`;
         try {
-          const out = await gemini(SYSTEM, prompt, SCHEMA);
-          used++;
+          let out: any = null;
+          if (useGemini) {
+            try { out = await gemini(SYSTEM, prompt, SCHEMA); used++; }
+            catch (e) {
+              if (/busy/.test((e as Error).message)) geminiBusy = true;
+              if (!orOk()) throw e;
+            }
+          }
+          if (!out) {
+            const r = await openrouter(SYSTEM, prompt);
+            out = r.out; orCalls++; orCost += r.cost; viaFallback++;
+          }
           const answer = clip(out?.answer, 8000).trim();
           if (answer.length < 3) { errors.push(`${q.id}: empty answer`); continue; }
           // Only fill rows that still have no answer, so a confirmed answer can never be overwritten by a late draft.
@@ -166,13 +220,13 @@ Deno.serve(async (req) => {
             body: JSON.stringify({ answer, answer_status: "ai_draft", review_status: out?.confident === false ? "unsure" : "unchecked" }),
           });
           if (r.ok) { drafted++; if (out?.confident === false) unsure++; } else errors.push(`${q.id}: save failed`);
-        } catch (e) { errors.push(`${q.id}: ${(e as Error).message}`); if (/busy/.test((e as Error).message)) break; }
+        } catch (e) { errors.push(`${q.id}: ${(e as Error).message}`); if (/busy/.test((e as Error).message) && !orOk()) break; }
       }
       await rest("pastq_ai_usage?on_conflict=day", {
         method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
-        body: JSON.stringify({ day, calls: used }),
+        body: JSON.stringify({ day, calls: used, or_calls: orCalls, or_cost_usd: Math.round(orCost * 10000) / 10000 }),
       });
-      return json({ drafted, unsure, remaining_this_batch: rows.length - drafted, errors: errors.slice(0, 5) });
+      return json({ drafted, unsure, via_fallback: viaFallback, remaining_this_batch: rows.length - drafted, errors: errors.slice(0, 5) });
     }
 
     if (action === "drafts") {
