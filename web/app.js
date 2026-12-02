@@ -4,7 +4,7 @@
 const ENGLISH = 'English Language';
 const TYPE_LABELS = {
   'utme': 'UTME', 'wassce': 'WASSCE', 'post-utme': 'Post-UTME', 'post-utme-aaua': 'Post-UTME (AAUA)',
-  'model': 'Model', 'neco': 'NECO',
+  'model': 'Model', 'neco': 'NECO', 'practice': 'Practice',
 };
 const typeLabel = (t) => TYPE_LABELS[t] || t;
 
