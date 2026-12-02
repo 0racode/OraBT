@@ -24,11 +24,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
 
@@ -50,13 +47,19 @@ jobs:
           grep -q "pastq-web-${GITHUB_RUN_NUMBER}" site/sw.js
           touch site/.nojekyll
 
-      - if: github.event.inputs.build_only != 'yes'
-        uses: actions/configure-pages@v5
-      - if: github.event.inputs.build_only != 'yes'
-        uses: actions/upload-pages-artifact@v3
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
         with:
           path: site
 
-      - if: github.event.inputs.build_only != 'yes'
-        id: deployment
+  # Only this job needs the github-pages environment (which accepts main only), so the build above can be tested from any branch.
+  deploy:
+    needs: build
+    if: github.event.inputs.build_only != 'yes'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
         uses: actions/deploy-pages@v4
