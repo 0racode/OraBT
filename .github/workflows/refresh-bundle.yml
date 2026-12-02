@@ -1,0 +1,31 @@
+name: Refresh app bundle
+
+# Rebuilds app/src/main/assets/questions.json from the cloud library (same questions, current content) and pushes the result to the
+# branch "bundle-refresh" for review and merge. Nothing is published by this workflow.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Refresh the bundle
+        run: python3 tools/refresh_bundle.py
+
+      - name: Push to bundle-refresh
+        run: |
+          git diff --stat | tail -3
+          if git diff --quiet; then echo "Bundle already up to date."; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b bundle-refresh
+          git add app/src/main/assets/questions.json
+          git commit -m "Refresh the bundled questions from the cloud library" \
+            -m "Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>" \
+            -m "Claude-Session: https://claude.ai/code/session_011Tpk5HQjaneFLFxhbKePYf"
+          git push -f origin bundle-refresh
