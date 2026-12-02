@@ -1,6 +1,7 @@
 package com.pastq.cbt.data
 
 import android.content.Context
+import androidx.room.withTransaction
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -25,7 +26,21 @@ class Repository(private val context: Context, private val db: AppDatabase) {
         val text = context.assets.open("questions.json").bufferedReader().use { it.readText() }
         val items = Json { ignoreUnknownKeys = true }.decodeFromString<List<QuestionEntity>>(text)
         items.chunked(500).forEach { if (first) qDao.insertAll(it) else qDao.insertMissing(it) }
+        if (!first) applyBundleUpdates()
         prefs.edit().putInt("bundle", BUNDLE_VERSION).apply()
+    }
+
+    /**
+     * question_updates.json holds the bundled questions that were corrected or completed in the cloud library since the previous
+     * bundle (wrong answer keys fixed, sections and pictures added). A phone that already has those questions gets the new content
+     * here, without touching their review status. Only these questions are changed; everything else on the phone stays as it is.
+     */
+    private suspend fun applyBundleUpdates() {
+        val text = context.assets.open("question_updates.json").bufferedReader().use { it.readText() }
+        val items = Json { ignoreUnknownKeys = true }.decodeFromString<List<QuestionEntity>>(text)
+        db.withTransaction {
+            items.forEach { qDao.updateContent(it.id, it.question, it.a, it.b, it.c, it.d, it.e, it.answer, it.section, it.solution, it.image) }
+        }
     }
 
     suspend fun types(subject: String) = qDao.types(subject)
@@ -187,6 +202,6 @@ class Repository(private val context: Context, private val db: AppDatabase) {
 }
 
 /** Raise this whenever app/src/main/assets/questions.json gains questions, so installed apps top up from it. */
-private const val BUNDLE_VERSION = 2
+private const val BUNDLE_VERSION = 3
 
 data class SyncResult(val added: Int, val calls: Int, val error: String?)

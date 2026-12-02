@@ -20,6 +20,10 @@ interface QuestionDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertMissing(items: List<QuestionEntity>)
 
+    /** Brings a stored question's content up to date (corrected key, section, picture, ...) and leaves its review status alone. */
+    @Query("UPDATE questions SET question = :question, a = :a, b = :b, c = :c, d = :d, e = :e, answer = :answer, section = :section, solution = :solution, image = :image WHERE id = :id")
+    suspend fun updateContent(id: String, question: String, a: String, b: String, c: String, d: String, e: String, answer: String, section: String, solution: String, image: String)
+
     @Query("UPDATE questions SET reviewStatus = 'ok' WHERE reviewStatus = 'disputed'")
     suspend fun clearDisputed()
 
