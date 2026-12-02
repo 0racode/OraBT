@@ -57,26 +57,26 @@ async function isDraftJob(req: Request): Promise<boolean> {
 }
 
 // ---------- Gemini ----------
+// The free tier gives every model its own small daily quota, and the "latest" alias that used to be picked automatically
+// (gemini-flash-latest) can sit on a model with only 20 requests a day. So a list of fixed models is tried in turn: a model that
+// says it is out of quota (429) or overloaded (503) is skipped for a while and the next one is used. GEMINI_MODEL (if set) goes
+// first; GEMINI_MODELS (comma separated) replaces the default list.
 let GEMINI_KEY: string | null | undefined = Deno.env.get("GEMINI_API_KEY");
-let model: string | null = Deno.env.get("GEMINI_MODEL") ?? null;
+const MODELS: string[] = [
+  Deno.env.get("GEMINI_MODEL"),
+  ...(Deno.env.get("GEMINI_MODELS") ?? "gemini-2.5-flash,gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-3.5-flash,gemini-3.7-flash,gemini-3.6-flash").split(","),
+].map((m) => (m ?? "").trim()).filter((m, i, all) => /^[a-z0-9.-]{3,60}$/i.test(m) && all.indexOf(m) === i);
+const skipUntil = new Map<string, number>(); // model -> time before which it is not tried again
 async function loadKey() {
   if (GEMINI_KEY) return;
   const r = await rest("rpc/pastq_secret", { method: "POST", body: JSON.stringify({ secret_name: "GEMINI_API_KEY" }) });
   if (r.ok) { const v = await r.json(); if (typeof v === "string" && v) GEMINI_KEY = v; }
 }
-async function discoverModel(): Promise<string | null> {
-  const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=100", { headers: { "x-goog-api-key": GEMINI_KEY! } });
-  if (!r.ok) return null;
-  const { models = [] } = await r.json();
-  const ok = models.filter((m: any) => (m.supportedGenerationMethods ?? []).includes("generateContent") && /gemini/.test(m.name) && !/(image|tts|embedding|live|audio|robotics|computer|preview|exp)/.test(m.name));
-  const pick = ok.find((m: any) => /flash/.test(m.name) && !/lite/.test(m.name)) ?? ok.find((m: any) => /flash/.test(m.name)) ?? ok[0];
-  return pick ? String(pick.name).replace(/^models\//, "") : null;
-}
 async function gemini(system: string, user: string, schema: unknown): Promise<any> {
-  if (!model) model = await discoverModel();
-  if (!model) throw new Error("No AI model is available.");
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+  let busy = false;
+  for (const m of MODELS) {
+    if ((skipUntil.get(m) ?? 0) > Date.now()) { busy = true; continue; }
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, {
       method: "POST",
       headers: { "x-goog-api-key": GEMINI_KEY!, "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -85,14 +85,14 @@ async function gemini(system: string, user: string, schema: unknown): Promise<an
         generationConfig: { temperature: 0.2, maxOutputTokens: 8000, responseMimeType: "application/json", responseSchema: schema },
       }),
     });
-    if (res.status === 429) throw new Error("The AI is busy. Try again in a minute.");
-    if (res.status === 404 && attempt === 0) { const m = await discoverModel(); if (m && m !== model) { model = m; continue; } }
+    if (res.status === 429 || res.status === 503) { skipUntil.set(m, Date.now() + (res.status === 429 ? 10 : 2) * 60_000); busy = true; continue; }
+    if (res.status === 404) { skipUntil.set(m, Date.now() + 6 * 3600_000); continue; } // retired or not offered to this key
     if (!res.ok) throw new Error(`Gemini ${res.status}`);
     const data = await res.json();
     const text = (data?.candidates?.[0]?.content?.parts ?? []).map((p: any) => p.text ?? "").join("");
     return JSON.parse(text);
   }
-  throw new Error("Gemini model not available");
+  throw new Error(busy ? "The AI is busy. Try again in a minute." : "No Gemini model is available.");
 }
 
 const SYSTEM = `You write model answers for Nigerian secondary-school past THEORY and PRACTICAL exam questions (WAEC, NECO, UTME, Post-UTME).
