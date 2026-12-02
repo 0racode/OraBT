@@ -154,6 +154,7 @@ fun AdminHomeScreen(
     onDisputed: () -> Unit,
     onEdit: (String) -> Unit = {},
     onTeachers: () -> Unit = {},
+    onTheory: () -> Unit = {},
 ) {
     val admin by LiveManager.admin.collectAsStateWithLifecycle()
     val role by LiveManager.adminRole.collectAsStateWithLifecycle()
@@ -240,10 +241,15 @@ fun AdminHomeScreen(
         bottomBar = {
             BottomActionBar {
                 Button(onClick = onCreate, modifier = Modifier.fillMaxWidth()) { Text("Create a live test") }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    if (role != "teacher") {
+                if (role != "teacher") {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         OutlinedButton(onClick = onTeachers, modifier = Modifier.weight(1f)) { Text(if (pendingTeachers > 0) "Teachers ($pendingTeachers)" else "Teachers") }
                         OutlinedButton(onClick = onDisputed, modifier = Modifier.weight(1f)) { Text("Answer keys") }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    if (role != "teacher") {
+                        OutlinedButton(onClick = onTheory, modifier = Modifier.weight(1f)) { Text("Theory answers") }
                     }
                     OutlinedButton(onClick = { LiveManager.signOutAdmin() }, modifier = Modifier.weight(1f)) { Text("Sign out") }
                 }

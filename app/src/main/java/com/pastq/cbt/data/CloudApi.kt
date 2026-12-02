@@ -84,6 +84,15 @@ interface CloudService {
         @Body body: kotlinx.serialization.json.JsonObject,
     ): kotlinx.serialization.json.JsonObject
 
+    /** Main admin: review the AI-drafted answers of theory and practical questions (actions status, drafts, confirm, discard). */
+    @POST("functions/v1/pastq-theory")
+    suspend fun theoryCall(
+        @Header("apikey") key: String,
+        @Header("Authorization") auth: String,
+        @Header("x-admin-token") admin: String?,
+        @Body body: kotlinx.serialization.json.JsonObject,
+    ): kotlinx.serialization.json.JsonObject
+
     @POST("functions/v1/sync-aloc")
     suspend fun syncAloc(
         @Header("apikey") key: String,
