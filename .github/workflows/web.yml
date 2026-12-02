@@ -4,8 +4,15 @@ name: Publish web app
 on:
   push:
     branches: [main, master]
-    paths: ['web/**', 'app/src/main/assets/questions.json', '.github/workflows/web.yml']
+    paths: ['web/**', 'app/src/main/assets/questions.json', 'tools/build_web_bank.py', '.github/workflows/web.yml']
+  schedule:
+    - cron: '30 2 * * 0'   # every Sunday: picks up new questions and corrected answer keys from the cloud library
   workflow_dispatch:
+    inputs:
+      build_only:
+        description: "yes = only build the site and show the numbers, do not publish (for testing)"
+        required: false
+        default: "no"
 
 permissions:
   contents: read
@@ -29,17 +36,27 @@ jobs:
         run: |
           mkdir site
           cp -r web/. site/
-          # One copy of the question bank, shared with the Android app.
-          cp app/src/main/assets/questions.json site/questions.json
+          # The web app uses the WHOLE cloud library (built now from Supabase), not only the questions bundled in the Android app.
+          # If the library cannot be read (or looks truncated) the bundled questions are used so the site is never published empty.
+          if python3 tools/build_web_bank.py site/questions.json; then
+            echo "Built the full library."
+          else
+            echo "::warning::Could not build the full library; publishing the bundled questions instead."
+            cp app/src/main/assets/questions.json site/questions.json
+          fi
+          ls -l site/questions.json
           # New cache name each deploy so phones pick up updates.
           sed -i "s/pastq-web-[0-9]*/pastq-web-${GITHUB_RUN_NUMBER}/" site/sw.js
           grep -q "pastq-web-${GITHUB_RUN_NUMBER}" site/sw.js
           touch site/.nojekyll
 
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - if: github.event.inputs.build_only != 'yes'
+        uses: actions/configure-pages@v5
+      - if: github.event.inputs.build_only != 'yes'
+        uses: actions/upload-pages-artifact@v3
         with:
           path: site
 
-      - id: deployment
+      - if: github.event.inputs.build_only != 'yes'
+        id: deployment
         uses: actions/deploy-pages@v4
