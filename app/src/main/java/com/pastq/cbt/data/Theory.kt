@@ -30,6 +30,8 @@ data class TheoryRow(
     val parts: JsonElement? = null,
     val answer: String = "",
     val answer_status: String = "",
+    /** Set on AI drafts the AI was unsure about ("unsure"); only sent to the main admin's review list. */
+    val review_status: String = "",
     val image: String = "",
     val source: String = "",
     val source_url: String = "",

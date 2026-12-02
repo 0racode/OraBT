@@ -29,6 +29,7 @@ import com.pastq.cbt.ui.AccountScreen
 import com.pastq.cbt.ui.AdminCreateScreen
 import com.pastq.cbt.ui.AdminDisputedScreen
 import com.pastq.cbt.ui.AdminHomeScreen
+import com.pastq.cbt.ui.AdminTheoryReviewScreen
 import com.pastq.cbt.ui.AdminLoginScreen
 import com.pastq.cbt.ui.AdminTeachersScreen
 import com.pastq.cbt.ui.AdminResultsScreen
@@ -123,6 +124,7 @@ class MainActivity : ComponentActivity() {
                                 onResults = { nav.navigate("adminResults/$it") },
                                 onDisputed = { nav.navigate("adminDisputed") },
                                 onTeachers = { nav.navigate("adminTeachers") },
+                                onTheory = { nav.navigate("adminTheory") },
                             )
                         }
                         composable("adminCreate") {
@@ -139,6 +141,7 @@ class MainActivity : ComponentActivity() {
                         }
                         composable("adminDisputed") { AdminDisputedScreen(onBack = { nav.popBackStack() }) }
                         composable("adminTeachers") { AdminTeachersScreen(onBack = { nav.popBackStack() }) }
+                        composable("adminTheory") { AdminTheoryReviewScreen(onBack = { nav.popBackStack() }) }
                         composable("practiceSetup") {
                             PracticeSetupScreen(repo, onStart = { nav.navigate("practice") }, onBack = { nav.popBackStack() })
                         }
