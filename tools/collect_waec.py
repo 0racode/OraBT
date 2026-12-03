@@ -92,7 +92,7 @@ INLINE = {"b": "b", "strong": "b", "i": "i", "em": "i", "u": "u", "sub": "sub", 
 
 class Ctx:
     def __init__(self, base):
-        self.base, self.images = base, []
+        self.base, self.images, self.letters = base, [], False
 
     def figure(self, src):
         url = urllib.parse.urljoin(self.base, src.strip())
@@ -155,6 +155,7 @@ def table_text(t, ctx):
 def blocks(el, ctx, letters=False):
     """Lines of text for the children of `el`. letters=True labels top-level bullet items (a), (b), ... because WAEC's lettered
     lists lose their letters in the page markup; it is only used when the question has no explicit (a) of its own."""
+    letters = letters or ctx.letters      # lists nested inside paragraphs/cells are walked by inline(), which has no flag of its own
     lines = []
     n_item = 0
     for ch in el.children:
@@ -171,7 +172,7 @@ def blocks(el, ctx, letters=False):
                 txt = "\n".join(clean_lines(inline(li, ctx)))
                 if not txt.strip():
                     continue
-                if n == "ol":
+                if n == "ol" and not letters:
                     n_item += 1
                     lines.append(f"{n_item}. {txt}")
                 elif letters:
@@ -194,6 +195,7 @@ def blocks(el, ctx, letters=False):
 
 
 def to_text(el, ctx, letters=False):
+    ctx.letters = letters
     return "\n".join(clean_lines("\n".join(blocks(el, ctx, letters))))
 
 
@@ -270,6 +272,11 @@ def parse_paper_home(htm):
         lab = norm(a.get_text())
         if lab and lab.lower() != "subject home" and a.get("href"):
             out.append((lab, a["href"].strip()))
+    if not out:     # 2008-2014 layout: a "Questions:" row of numbered links to ...mq<N>.html
+        for a in s.find_all("a", href=True):
+            lab = norm(a.get_text())
+            if re.fullmatch(r"\d{1,2}[A-Za-z]?", lab) and re.search(r"mq\w*\.html$", a["href"].strip(), re.I):
+                out.append((lab, a["href"].strip()))
     return out
 
 
@@ -282,6 +289,8 @@ END_RE = re.compile(r"^\s*(\d+\s*[.)]|question\b|study\b|you are\b|use\b)", re.I
 def parse_question(htm, url):
     s = BeautifulSoup(htm, "html.parser")
     title = norm((s.select_one(".TopMenu") or s.find("h3") or s.title or Tag(name="x")).get_text(" "))
+    if htm.find('class="topcontent"') < 0:
+        return parse_question_old(s, title, url)
     # The pages' markup is not well nested (a stray </div> ends bottomcontent early), so the question and the answer are cut out
     # of the raw text between their marker divs rather than taken from the parsed tree.
     ti = htm.find('class="topcontent"')
@@ -297,8 +306,30 @@ def parse_question(htm, url):
         chunk = htm[htm.find(">", bi) + 1:end]
         chunk = re.sub(r'<div[^>]*padding:5px[^>]*>.*$', "", chunk, flags=re.S)   # the "Next" button row
         bottoms = [BeautifulSoup("<div>" + chunk + "</div>", "html.parser").div]
+    return _finish(title, top, bottoms, url)
+
+
+def parse_question_old(s, title, url):
+    """The 2008-2014 pages are table based: one table whose first row reads "Question N", then the question, then (after an
+    OBSERVATION / EXPECTED ANSWERS heading row) the examiner's comments and expected answers."""
+    best = None
+    for t in s.find_all("table"):
+        trs = t.find_all("tr", recursive=False) or [tr for tb in t.find_all("tbody", recursive=False) for tr in tb.find_all("tr", recursive=False)]
+        if len(trs) >= 3 and Q_RE.match(norm(trs[0].get_text(" "))) and len(norm(trs[0].get_text(" "))) < 40:
+            best = trs
+    if not best:
+        return None
+    def box(rows):
+        return BeautifulSoup("<div>" + "".join(str(c) for r in rows for c in r.contents) + "</div>", "html.parser").div
+    top = box(best[1:2])
+    rest = [r for r in best[2:] if norm(r.get_text(" ")).strip("_ ")]
+    bottoms = [box(rest)] if rest else []
+    return _finish(title, top, bottoms, url)
+
+
+def _finish(title, top, bottoms, url):
     qctx, actx = Ctx(url), Ctx(url)
-    # specimen list: everything from "LIST OF SPECIMENS" up to the "QUESTION n" heading
+    # specimen list: everything from "LIST OF SPECIMENS" up to where the question itself starts
     specimens = ""
     inner = top
     while True:     # the markup nests topcontent inside topcontent: step down to the level that holds the paragraphs
@@ -348,7 +379,12 @@ def parse_question(htm, url):
         atext = "\n".join(to_text(b, actx) for b in bottoms)
         m = re.search(r"expected\s+(?:answers?|responses?|solutions?)\b|marking\s+scheme|^\s*(<[^>]+>)*answers?\s*:?\s*(<[^>]+>)*\s*$", atext, re.I | re.M)
         if m:
-            cut = atext.rfind("\n", 0, m.start()) + 1       # start of the line, so no half-open tag is left behind
+            cut = m.start()
+            while True:                                      # step back over tags opened just before the phrase, so none is left half-open
+                t = re.search(r"<[^>]+>$", atext[:cut])
+                if not t:
+                    break
+                cut = t.start()
             answer, comment = atext[cut:].strip(), atext[:cut].strip()
         else:
             answer = atext.strip()
