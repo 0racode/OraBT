@@ -11,3 +11,6 @@ captures/
 
 # Copied from app/src/main/assets at deploy time
 web/questions.json
+
+__pycache__/
+*.pyc
