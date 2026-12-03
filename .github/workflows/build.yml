@@ -4,7 +4,7 @@ on:
   push:
     branches: [main, master]
     # Only changes that can alter the app publish an APK. Web, tools, docs, data and server-side changes do not.
-    paths: ['app/**', 'build.gradle.kts', 'settings.gradle.kts', 'gradle.properties', 'gradle/**', '.github/workflows/build.yml']
+    paths: ['app/**', 'build.gradle.kts', 'settings.gradle.kts', 'gradle.properties', 'gradle/**']
   workflow_dispatch:
 
 permissions:
