@@ -134,16 +134,20 @@ function theoryQuestionView() {
   const partHtml = parts.map((p) => `<div class="card">
       <p style="margin:0 0 .4rem"><b>${esc(p.label ? '(' + p.label + ') ' : '')}</b>${rich(p.text)}${p.marks ? ` <span class="muted small">[${esc(p.marks)} mark${Number(p.marks) === 1 ? '' : 's'}]</span>` : ''}</p>
       ${T.shown && filled(p.answer) ? `<div class="note good"><b>Answer</b><br>${rich(p.answer)}</div>` : ''}</div>`).join('');
+  const specs = filled(q.specimens) ? `<div class="note info"><b>List of specimens</b><br><span class="muted small">Your school sets these out for the practical and labels them A, B, C… If you practise alone, picture each one.</span><div style="margin-top:.4rem">${rich(q.specimens)}</div></div>` : '';
+  const ansImgs = T.shown ? String(q.answer_image || '').split('\n').map((s) => s.trim()).filter((u) => /^https:\/\//.test(u))
+    .map((u) => `<img class="qimg" src="${esc(u)}" alt="Figure from the marking scheme" loading="lazy" referrerpolicy="no-referrer">`).join('') : '';
   const draft = q.answer_status === 'ai_draft' ? `<div class="note warn small">AI-drafted answer, not yet checked by a teacher. Compare it with your textbook or teacher.</div>` : '';
-  const overall = T.shown && filled(q.answer) ? `${draft}<div class="note info"><b>${parts.length ? 'Model answer' : 'Answer'}</b><br>${rich(q.answer)}</div>` : '';
+  const overall = T.shown && filled(q.answer) ? `${draft}<div class="note ${q.answer_status === 'ai_draft' ? 'info' : 'good'}"><b>${parts.length ? 'Model answer' : 'Answer'}</b><br>${rich(q.answer)}</div>` : '';
   const none = T.shown && !answered ? `<div class="note warn">No model answer has been added for this question yet.</div>` : '';
   const link = /^https:\/\//.test(q.source_url || '') ? `<a href="${esc(q.source_url)}" target="_blank" rel="noopener noreferrer">${esc(q.source || q.source_url)}</a>` : esc(q.source || '');
   const last = T.i === T.list.length - 1;
   return `${bar(T.subject, '#/theory/list')}<div class="page">
     <div class="qmeta"><span>${T.i + 1} of ${T.list.length}</span><span>${esc(metaOf(q))}</span></div>
+    ${specs}
     ${filled(q.question) ? `<div class="qtext">${rich(q.question)}</div>` : ''}
     ${imgs.map((u) => `<img class="qimg" src="${esc(u)}" alt="Diagram for this question" loading="lazy" referrerpolicy="no-referrer">`).join('')}
-    ${partHtml}${overall}${none}
+    ${partHtml}${overall}${ansImgs}${none}
     ${link ? `<p class="muted small">Source: ${link}</p>` : ''}
   </div>
   <div class="footer">

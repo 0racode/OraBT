@@ -16,8 +16,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import import_theory as it
 
 READ_KEY = os.environ.get("SUPABASE_READ_KEY", "sb_publishable_E21JIx3tbNTX9K3bhR6Ieg_fZRL1xqj")
-THRESHOLD = float(os.environ.get("MATCH_THRESHOLD", "0.55"))
-NEAR = 0.35
+THRESHOLD = float(os.environ.get("MATCH_THRESHOLD", "0.44"))
+NEAR = 0.30
 WAEC_CREDIT = "WAEC e-learning (waeconline.org.ng)"
 
 
@@ -75,6 +75,10 @@ def main():
     for f in files:
         for n, raw in enumerate(it.load(f), start=1):
             raw["source"] = raw.get("source") or WAEC_CREDIT
+            # tidy rows from older collector runs: the app draws its own "List of specimens" heading, and the number is its own field
+            raw["specimens"] = "\n".join(l for l in str(raw.get("specimens") or "").split("\n")
+                                         if not re.search(r"list\s+of\s+specimens?", re.sub(r"<[^>]+>", "", l), re.I))
+            raw["question"] = re.sub(r"^(\s*(<[^>]+>)*\s*question\s*\d+[A-Za-z]?\s*(<[^>]+>)*\s*\n)+", "", str(raw.get("question") or ""), flags=re.I)
             row = it.build(raw, n, problems)
             if row and row["id"] not in seen:
                 seen.add(row["id"])
