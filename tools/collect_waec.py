@@ -12,7 +12,8 @@ Layout of the site (checked 2026-12-03, robots.txt is a 404 = no restrictions):
 
 Writes JSON lines to out/waec.jsonl in the format tools/import_theory.py / tools/merge_waec.py read:
   subject, exam_type, year, kind, number, question, answer, answer_status=confirmed, image, answer_image, specimens, source, source_url
-Paper 1 (objective) is skipped; Paper 2 = theory, Paper 3 = practical only for the subjects listed in PRACTICAL.
+Paper 2 = theory; Paper 3 = practical for the subjects listed in PRACTICAL (and Paper 1 up to 2013, when the sciences filed the practical there);
+other Paper 1s are skipped (the site has no objective papers).
 One request every DELAY seconds, honest User-Agent, stops after MAX_MINUTES.
 
 Env: SUBJECTS (names or folders, space separated, e.g. "Biology Physics"; empty = every subject in the app's list),
@@ -387,9 +388,12 @@ def main():
             for pnum, phref in papers:
                 if out_of_time():
                     break
-                if pnum == 1 or (pnum == 3 and not has_practical) or pnum > 3:
+                # Paper 3 is the practical (or alternative to practical). Until about 2013 the practical was filed as Paper 1 in the
+                # sciences (checked: Biology 2012 Paper 1 is a specimen practical). WAEC's e-learning site has no objective papers.
+                old_practical = pnum == 1 and has_practical and year.isdigit() and int(year) <= 2013
+                if (pnum == 1 and not old_practical) or (pnum == 3 and not has_practical) or pnum > 3:
                     continue
-                kind = "practical" if pnum == 3 else "theory"
+                kind = "practical" if (pnum == 3 or old_practical) else "theory"
                 purl = urllib.parse.urljoin(main_url, phref)
                 home = get(purl)
                 if not home:
