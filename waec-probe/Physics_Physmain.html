@@ -1,0 +1,1226 @@
+﻿<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml"><!-- InstanceBegin template="/Templates/subjectmain.dwt" codeOutsideHTMLIsLocked="false" -->
+<head>
+<script type="text/javascript" src="../jquery-1.11.1.min.js"></script>
+<script type="text/javascript" src="../bootstrap.min.js"></script>
+<script type="text/javascript" src="../jquery.js"></script>
+<script type="text/javascript" src="../superclick.js"></script>
+
+<script language="JavaScript1.2">
+
+<!-- Begin
+function right(e) {
+if (navigator.appName == 'Netscape' &&
+(e.which == 3 || e.which == 2))
+return false;
+else if (navigator.appName == 'Microsoft Internet Explorer' &&
+(event.button == 2 || event.button == 3)) {
+alert("Sorry, The Right click option has been disabled for these window pages.");
+return false;
+}
+return true;
+}
+
+document.onmousedown=right;
+document.onmouseup=right;
+if (document.layers) window.captureEvents(Event.MOUSEDOWN);
+if (document.layers) window.captureEvents(Event.MOUSEUP);
+window.onmousedown=right;
+window.onmouseup=right;
+//  End -->
+
+    </script>
+   
+<script>
+
+		(function($){ //create closure so we can safely use $ as alias for jQuery
+
+			$(document).ready(function(){
+
+				// initialise plugin
+				var example = $('#example').superclick({
+					//add options here if required
+				});
+
+				// buttons to demonstrate Superclick's public methods
+				$('.destroy').on('click', function(){
+					example.superclick('destroy');
+					return false;
+				});
+
+				$('.init').on('click', function(){
+					example.superclick();
+					return false;
+				});
+
+				$('.open').on('click', function(){
+					example.children('li:first').superclick('show');
+					return false;
+				});
+
+				$('.close').on('click', function(){
+					example.children('li:first').superclick('hide');
+					return false;
+				});
+
+				$('.closeall').on('click', function(){
+					example.superclick('reset');
+					return false;
+				});
+			});
+
+		})(jQuery);
+
+		</script> 
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+<!-- InstanceBeginEditable name="doctitle" -->
+    <title>Physics</title>
+    <title>Welcome to e-Learning Online</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="stylesheet" href="../bootstrap.min.css"><link rel="stylesheet" href="../fonts/font-awesome.min.css" />
+    <link rel="stylesheet" href="../font-awesome-animation.min.css" />
+    <link href="../links2.css" rel="stylesheet" type="text/css" media="screen" />
+    <style type="text/css">
+        body {
+            font-size: 14px;
+            line-height: 1.42857143;
+            color: #0c136f;
+            background-color: #fff;
+        }
+
+        #wrapper {
+            padding-left: 250px;
+            transition: all 0.4s ease 0s;
+        }
+
+        .well {
+            background-color: #f6f6f6;
+            border-style: none;
+        }
+
+        .col-md-4 {
+            margin-bottom: 10px;
+        }
+
+        #sidebar-wrapper {
+            margin-left: -250px;
+            left: 250px;
+            width: 250px;
+            background: #dddddd;
+            position: fixed;
+            height: 100%;
+            overflow-y: auto;
+            z-index: 1000;
+            transition: all 0.4s ease 0s;
+        }
+
+        #wrapper.active {
+            padding-left: 0;
+        }
+
+            #wrapper.active #sidebar-wrapper {
+                left: 0;
+            }
+
+        #page-content-wrapper {
+            width: 100%;
+        }
+
+        ellay {
+            width: 1000px;
+        }
+
+        box1 {
+            float: right;
+            width: 400px;
+        }
+
+        box2 {
+            float: left;
+            width: 100px;
+        }
+
+        .icon-bar {
+            background-color: #1a1d36;
+        }
+
+        .jumbotron {
+            padding: 15px 20px;
+            ;
+        }
+
+        .sidebar-nav {
+            position: absolute;
+            top: 0;
+            width: 250px;
+            list-style: none;
+            margin: 0;
+            padding: 0;
+        }
+
+            .sidebar-nav li {
+                line-height: 40px;
+            }
+
+        .nav > li > a {
+            position: relative;
+            display: block;
+            padding: 15px 15px;
+        }
+
+            .nav > li > a:focus {
+                text-decoration: none;
+                background-color: #F3F4F9;
+                color: #1a1d36;
+            }
+
+        .sidebar-nav li a {
+            color: #1a1d36;
+            display: block;
+            text-decoration: none;
+            padding-left: 15px;
+        }
+
+            .sidebar-nav li a span:before {
+                position: absolute;
+                left: 0;
+                color: #41484c;
+                text-align: center;
+                width: 20px;
+                line-height: 18px;
+            }
+
+            .sidebar-nav li a:hover,
+            .sidebar-nav li.active {
+                color: #282552;
+                background: #e0dff4;
+                text-decoration: none;
+                box-shadow: 0 0 6px #9d9aca inset;
+                border-right-style: none;
+            }
+
+            .sidebar-nav li a:active,
+            .sidebar-nav li a:focus {
+                text-decoration: none;
+            }
+
+        .sidebar-nav > .sidebar-brand {
+            height: 65px;
+            line-height: 60px;
+            font-size: 22px;
+        }
+
+            .sidebar-nav > .sidebar-brand a {
+                color: #999999;
+            }
+
+                .sidebar-nav > .sidebar-brand a:hover {
+                    color: #fff;
+                    background: none;
+                }
+
+
+
+        .content-header {
+            height: 65px;
+            line-height: 65px;
+        }
+
+            .content-header h1 {
+                margin: 0;
+                margin-left: 20px;
+                display: inline-block;
+            }
+
+        #menu-toggle {
+            background: Transparent; /*#edeef7*/
+            margin-left: 30px;
+            -ms-transform: rotate(90deg); /* IE 9 */
+            -webkit-transform: rotate(90deg); /* Chrome, Safari, Opera */
+            transform: rotate(90deg);
+        }
+
+        .btn-menu {
+            color: #000;
+        }
+
+        .inset {
+            padding: 4px 20px 30px 20px;
+        }
+
+        @media (max-width:767px) {
+
+            #wrapper {
+                padding-left: 0;
+            }
+
+            #sidebar-wrapper {
+                left: 0;
+            }
+
+            #wrapper.active {
+                position: relative;
+                left: 250px;
+            }
+
+                #wrapper.active #sidebar-wrapper {
+                    left: 250px;
+                    width: 250px;
+                    transition: all 0.4s ease 0s;
+                }
+
+            #menu-toggle {
+                display: inline-block;
+            }
+
+
+            .inset {
+                padding: 15px;
+            }
+        }
+
+        .style46 {
+            font-size: 22px;
+            color: #3E3977;
+        }
+
+        legend {
+            border-bottom: 1px solid #333;
+        }
+
+        .list-group-item {
+            position: relative;
+            display: block;
+            padding: 10px 15px;
+            margin-bottom: -1px;
+            background-color: #ffffff;
+            font-family: 'Segoe UI';
+            /*background-color: #F3F4F9;*/
+            /*border: 1px solid #ddd;*/
+        }
+
+        a.list-group-item:hover, a.list-group-item:focus {
+            color: #555;
+            text-decoration: none;
+            background-color: #e0dff4;
+        }
+
+        a.list-group-item {
+            color: #515166;
+        }
+
+        legend {
+            display: block;
+            width: 100%;
+            padding: 5px;
+            margin-bottom: 20px;
+            font-size: 21px;
+            line-height: inherit;
+            color: #2d2d2d;
+            border: 0;
+            border-bottom: 1px solid #e5e5e5;
+            font-weight: bold;
+        }
+
+        .navbar-default {
+            background-color: #f8f8f8;
+        }
+
+        .fa-cogs {
+            color: #1a1d36;
+        }
+
+            .fa-cogs:hover {
+                color: #ffffff;
+            }
+
+        .menu a {
+            font-size: 14.5px;
+        }
+
+        .menu ul {
+            z-index: 9;
+        }
+
+        .panel-default > .panel-heading {
+            cursor: pointer;
+        }
+    </style>
+    
+
+    <script type="text/javascript">
+        alwaysOnTop.init({
+            targetid: 'examplediv',
+            orientation: 3,
+            position: [250, 640],
+            fadeduration: [1000, 1000],
+            frequency: 0.95,
+            hideafter: 0
+        })
+    </script>
+    <!-- InstanceEndEditable -->
+<!-- InstanceBeginEditable name="head" -->
+    <!-- InstanceEndEditable -->
+</head>
+
+<body style="background-color: #ffffff;">
+    <div id="wrapper" data-spy="scroll" data-target="#spy" class="">
+        <!-- Sidebar -->
+        <div id="sidebar-wrapper" class="" style="top:1px;">
+            <nav id="spy">
+                <ul class="sidebar-nav nav" style="font-family:'Segoe UI';font-size:16px;">
+                    <li class="sidebar-brand active" style="color:#1a1d36;">
+                        <a href="../index.htm" class="" style="color:#1a1d36;"><i class="fa fa-home faa-pulse animated-hover" style="color:#1a1d36; margin-right:5px;">   </i> Home</a>
+                    </li>
+                    <li style="color:#F3F4F9;font-size:26px;text-align:center;margin-top:10px;background:#262947;padding:10px;">Categories</li>
+                    <li class="">
+                        <a href="../index.htm" data-scroll="" class="">
+<span class=""><i style="color:#1a1d36; margin-right:5px;" class="fa fa-wrench faa-wrench animated-hover" aria-hidden="true"> </i> Civil and Mechanical</span>
+                        </a>
+                    </li>
+                    <li class="">
+                        <a href="../index.htm#anch2" data-scroll="" class="">
+                            <span class=""><i style="color:#1a1d36; margin-right:5px;" class="fa fa-cog faa-spin animated-hover" aria-hidden="true"> </i> Maths & Applied Science</span>
+
+                        </a>
+
+                    </li>
+                    <li class="">
+                        <a href="../index.htm#anch3" data-scroll="" class="">
+                            <span class=""><i style="color:#1a1d36; margin-right:5px;" class="fa fa-language faa-burst animated-hover" aria-hidden="true"> </i>  Languages</span>
+                        </a>
+
+                    </li>
+                    <li class="">
+                        <a href="../index.htm#anch4" data-scroll="" class="">
+                            <span class=""><i style="color:#1a1d36; margin-right:5px;" class="fa fa-flask  faa-shake animated-hover" aria-hidden="true"> </i>Sciences</span>
+
+                        </a>
+
+                    </li>
+                    <li class="">
+                        <a href="../index.htm#anch5" data-scroll="" class="">
+                            <span class=""><i style="color:#1a1d36; margin-right:5px;" class="fa fa-line-chart faa-float animated-hover" aria-hidden="true"></i> Business</span>
+
+                        </a>
+
+                    </li>
+                    <li class="">
+                        <a href="../index.htm#anch6" data-scroll="" class="">
+                            <span class=""><i style="color:#1a1d36; margin-right:5px;" class="fa fa-university faa-pulse animated-hover" aria-hidden="true"> </i> General</span>
+
+                        </a>
+
+                    </li>
+                    <li class="">
+                        <a href="../index.htm#anch7" data-scroll="" class="">
+                            <span><i style="color:#1a1d36; margin-right:5px;" class="fa fa-recycle faa-flash animated-hover" aria-hidden="true"> </i> Home Economics</span>
+
+                        </a>
+
+                    </li>
+                </ul>
+            </nav>
+        </div>
+        <!-- Page content -->
+        <div id="page-content-wrapper" class="">
+            <div class="ellay">
+                <div class="box1">
+                </div>
+                <div class="row" style="margin-right:0;">
+                    <div class="box2">
+                        <div class="col-md-1">
+                            <h1 id="home" class="" style="margin:10px;">
+                                <a id="menu-toggle" href="#" class="btn btn-menu btn-lg toggle img-responsive" style="padding:0;">
+                                    <!--<h6 style="transform: rotate(-90deg);left: -25px;position: relative;bottom: -25px;">Menu</h6>-->
+                                    <span class="icon-bar">.</span>
+                                    <span class="icon-bar">.</span>
+                                    <span class="icon-bar">.</span>
+                                </a>
+                            </h1>
+                        </div>
+                        <div class="col-md-10">
+                          <img style="display:block;margin:auto;margin-top:0;" src="../images/waechead.png" class="img-responsive" />
+                        </div>
+<div class="col-md-12 style="z-index;9999;">
+<nav class="menu" id="example">
+    <ul>
+        <li style="color:#000;"><a href="../index.htm">Index <span><strong style="color:transparent;">&#9662;</strong></span></a></li>
+        <li class="current">
+            <a href="#">Language <strong>&#9662;</strong></a>
+            <ul>
+                <li><a href="../Arabic/Arabmain.html">Arabic</a></li>
+                <li><a href="../Edo/Edomain.html">Edo</a></li>
+                <li><a href="../Efik/Efikmain.html">Efik</a></li>
+                <li><a href="../English/Englmain.html">English Language</a></li>
+                <li><a href="../French/Frechmain.html">French</a></li>
+                <li><a href="../Hausa/Hausamain.html">Hausa</a></li>
+                <li><a href="../Ibibio/Ibibiomain.html">Ibibio</a></li>
+                <li><a href="../Igbo/Igbomain.html">Igbo</a></li>
+                <li><a href="../Literature/litEmain.html">Lit-In-English</a></li>
+                <li><a href="../Yoruba/Yormain.html">Yoruba</a></li>    
+            </ul>
+        </li>
+
+        <li>
+            <a href="#">General <strong>&#9662;</strong></a>
+            <ul>
+                <li><a href="../Civic/Civicmain.html">Civic Education</a></li>
+                <li><a href="../CRK/CRSmain.html">Christian Religious Studies</a></li>
+                <li><a href="../Dyeing/Dyemain.html">Dyeing & Bleaching</a></li>                
+                <li><a href="../Economics/Econsmain.html">Economics</a></li>
+                <li><a href="../Geography/Geomain.html">Geography</a></li>
+                <li><a href="../Government/Govtmain.html">Government</a></li>
+                <li><a href="../History/histmain.html">History</a></li>
+                <li><a href="../Islamic/IRKmain.html">Islamic Studies</a></li>
+                <li><a href="../Leather/Leathermain.html">Leather Goods Manufacturing & Repairs</a></li>
+                <li><a href="../Mining/Miningmain.html">Mining</a></li>
+                <li><a href="../Music/Musicmain.html">Music</a></li>
+                <li><a href="../Painting/Paintmain.html">Painting & Decorating</a></li>
+                <li><a href="../Photography/Photomain.html">Photography</a></li>
+                <li><a href="../Tourism/Tourmain.html">Tourism</a></li>
+                <li><a href="../Visual/VArtmain.html">Visual Art</a></li>
+            </ul>
+        </li>
+
+        <li>
+            <a href="#">Business <strong>&#9662;</strong></a>
+            <ul>
+                <li><a href="../Automobile/Automobmain.html">Automobile Parts Merchandising</a></li>
+                <li><a href="../BookKeeping/Bookmain.html">Book Keeping</a></li>
+                <li><a href="../Commerce/Commmain.html">Commerce</a></li>
+                <li><a href="../Financial/FAmain.html">Financial Accounting</a></li>
+                <li><a href="../Insurance/Insuremain.html">Insurance</a></li>
+                <li><a href="../Marketing/Marketmain.html">Marketing</a></li>
+                <li><a href="../Office/Officemain.html">Office Practice</a></li>               
+                <li><a href="../Salesmanship/Salesmain.html">Salesmanship</a></li>               
+                <li><a href="../Shorthand/shortmain.html">Shorthand</a></li>
+                <li><a href="../Storkeeping/Storemain.html">Store Keeping</a></li>
+                <li><a href="../Storemanagement/Storemanmain.html">Store Management</a></li>
+                <li><a href="../Type/Typemain.html">Typewriting</a></li>
+                
+            </ul>
+        </li>
+
+        <li>
+            <a href="#">Science <strong>&#9662;</strong></a>
+            <ul>
+                <li><a href="../Agriculture/Agricmain.html">Agricultural Science</a></li>
+                <li><a href="../AHusbandry/AHusbandrymain.html">Animal Husbandry</a></li>
+                <li><a href="../Biology/Biomain.html">Biology</a></li>
+                <li><a href="../Chemistry/chemmain.html">Chemistry</a></li>
+                <li><a href="../ElectInstallation/EInstallmain.html">Elect Installation & Maintenance Work</a></li>
+                <li><a href="../Fisheries/Fishmain.html">Fisheries</a></li>
+                <li><a href="../Health/HScmain.html">Health Education</a></li>
+                <li><a href="../Physical/PhEdmain.html">Physical Education</a></li>
+                <li><a href="physmain.html">Physics</a></li>    
+            </ul>
+        </li>
+
+        <li>
+            <a href="#">Mathematics And Applied Science <strong>&#9662;</strong></a>
+            <ul>
+                <li><a href="../AutoElectrical/AutoElectmain.html">Auto Electrical Works</a></li>
+                <li><a href="../Applied/Applmain.html">Basic Electricity</a></li>
+                <li><a href="../Electronics/electmain.html">Basic Electronics</a></li>
+                <li><a href="../Computer/Compmain.html">Computer Studies</a></li>
+                <li><a href="../DataProcessing/Datapmain.html">Data Processing</a></li>
+                <li><a href="../Further/Furthmain.html">Further Mathematics</a></li>
+                <li><a href="../GSM/GSMmain.html">GSM Phone Maintenance & Repair</a></li>
+                <li><a href="../Mathematics/mathsmain.html">General Mathematics</a></li>
+                <li><a href="../Radio/Radiomain.html">Radio,TV & Electr. Work</a></li>        
+            </ul>
+        </li>
+
+        <li>
+            <a href="#">Home Economics <strong>&#9662;</strong></a>
+            <ul>
+                <li><a href="../CateringCraft/Catermain.html">Catering Craft Practice</a></li>
+                <li><a href="../Clothing/Clothmain.html">Clothing and Textiles</a></li>
+                <li><a href="../Cosmetology/Cosmetmain.html">Cosmetology</a></li>
+                <li><a href="../Food/foodsmain.html">Food and Nutrition</a></li>
+                <li><a href="../GarmentMaking/Garmmain.html">Garment Making</a></li>     
+                <li><a href="../Home/Homemain.html">Home Management</a></li>            
+            </ul>
+        </li>
+
+        <li>
+            <a href="#">Civil And Mechanical <strong>&#9662;</strong></a>
+            <ul class="last">
+                <li><a href="../ABRepair/ABRepairmain.html">Auto Body Repair & Spray Painting</a></li>
+                <li><a href="../AirConditioning/Airconmain.html">Air-Conditioning/Refrigeration</a></li>
+                <li><a href="../Auto/Automain.html">Auto Mechanics</a></li>
+                <li><a href="../AutomechWork/Automechmain.html">Auto Mechanical Work</a></li>
+                <li><a href="../BlockLaying/Blockmain.html">Block Laying, Brick Laying and Concrete Works</a></li>
+                <li><a href="../Building/Buildmain.html">Building Construction</a></li>
+                <li><a href="../Carpentry/Carpmain.html">Carpentry and Joinery</a></li>
+                <li><a href="../FurnitureMaking/Furnmain.html">Furniture Making</a></li>
+                <li><a href="../MachineWoodworking/Machinemain.html">Machine Woodworking</a></li>
+                <li><a href="../Metal/metalmain.html">Metal Work</a></li>
+                <li><a href="../Plumbing/Plumbmain.html">Plumbing & Pipe Fitting</a></li>
+                <li><a href="../PrintingCraft/Printmain.html">Printing Craft Practice</a></li>
+                <li><a href="../Technical/Tdmain.html">Technical Drawing</a></li>
+                <li><a href="../Upholstery/Upholsterymain.html">Upholstery</a></li>
+                <li><a href="../Welding/Weldmain.html">Welding & Fabrication Eng.Craft Practice</a></li>
+                <li><a href="../Wood/woodmain.html">Wood Work</a></li>
+            </ul>
+        </li>
+    </ul>
+</nav>
+</div>
+<div class="row" style="margin-right:0;"><!-- InstanceBeginEditable name="SubjectName" -->
+                            <div class="col-md-8 col-md-offset-2" style="text-align:center;">
+                                <h2>Physics </h2>
+                            </div>
+                            <!-- InstanceEndEditable --></div>
+            </div>
+                </div>
+                
+            </div>
+            
+        
+            <div class="page-content inset"><!-- InstanceBeginEditable name="Subject_intro" -->
+                <div class="row">
+                    <div class="jumbotron" style="background-color:#eee;font-family: 'Segoe UI';border-radius:5px;text-align:justify;">
+                        <p>
+                            The resources below on Physics have been provided by WAEC to assist you understand the required standards expected in Physics final Examination.
+                            Students performance in examination under review was done by the Chief examiner, this you will see while exploring links like General Comment, Performance, Weaknesses, Strength and Expected Answers to Questions.
+                        </p>
+                    </div>
+                </div>
+                <!-- InstanceEndEditable -->
+<div class="row">
+  <div class="col-md-12"><!-- InstanceBeginEditable name="SubjectYear" -->
+                        <div class="panel-group" id="accordion">
+                            <div class="col-md-4">
+                                <div class="panel panel-default">
+                                    <div class="panel-heading">
+                                        <h4 data-toggle="collapse" data-parent="#accordion" href="#collapse17" class="panel-title expand collapsed" aria-expanded="false">
+                                            <div class="right-arrow pull-right">+</div>
+                                            <a href="#">MAY/JUN. WASSCE 2008</a>
+                                        </h4>
+                                    </div>
+                                    <div id="collapse17" class="panel-collapse collapse" aria-expanded="false" style="height: 0px;">
+                                        <div class="panel-body">
+                                            <div class="list-group"> <a href="Phys217mc.html" class="list-group-item list-group-item-action">Paper 2</a> </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="panel panel-default">
+                                    <div class="panel-heading">
+                                        <h4 data-toggle="collapse" data-parent="#accordion" href="#collapse15" class="panel-title expand collapsed" aria-expanded="false">
+                                            <div class="right-arrow pull-right">+</div>
+                                            <a href="#">MAY/JUN. WASSCE 2009</a>
+                                        </h4>
+                                    </div>
+                                    <div id="collapse15" class="panel-collapse collapse" aria-expanded="false" style="height: 0px;">
+                                        <div class="panel-body">
+                                            <div class="list-group"> <a href="Phys118mc.html" class="list-group-item list-group-item-action">Paper 1</a> </div>
+                                            <div class="list-group"> <a href="Phys218mc.html" class="list-group-item list-group-item-action">Paper 2</a> </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="panel panel-default">
+                                    <div class="panel-heading">
+                                        <h4 data-toggle="collapse" data-parent="#accordion" href="#collapse14" class="panel-title expand collapsed" aria-expanded="false">
+                                            <div class="right-arrow pull-right">+</div>
+                                            <a href="#">NOV/DEC WASSCE (PRIVATE). 2009</a>
+                                        </h4>
+                                    </div>
+                                    <div id="collapse14" class="panel-collapse collapse" aria-expanded="false" style="height: 0px;">
+                                        <div class="panel-body">
+                                            <div class="list-group"> <a href="Phys218nc.html" class="list-group-item list-group-item-action">Paper 2</a> </div>
+                                            <div class="list-group"> <a href="Phys318nc.html" class="list-group-item list-group-item-action">Paper 3</a> </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="panel panel-default">
+                                    <div class="panel-heading">
+                                        <h4 data-toggle="collapse" data-parent="#accordion" href="#collapse1" class="panel-title expand collapsed" aria-expanded="false">
+                                            <div class="right-arrow pull-right">+</div>
+                                            <a href="#">MAY/JUN. WASSCE 2010</a>
+                                        </h4>
+                                    </div>
+                                    <div id="collapse1" class="panel-collapse collapse" aria-expanded="false" style="height: 0px;">
+                                        <div class="panel-body">
+                                            <div class="list-group"> <a href="Phys119mc.html" class="list-group-item list-group-item-action">Paper 1</a> </div>
+                                            <div class="list-group"> <a href="Phys219mc.html" class="list-group-item list-group-item-action">Paper 2</a> </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="panel panel-default">
+                                    <div class="panel-heading">
+                                        <h4 data-toggle="collapse" data-parent="#accordion" href="#collapse2" class="panel-title expand collapsed" aria-expanded="false">
+                                            <div class="right-arrow pull-right">+</div>
+                                            <a href="#">NOV/DEC WASSCE (PRIVATE). 2010</a>
+                                        </h4>
+                                    </div>
+                                    <div id="collapse2" class="panel-collapse collapse" aria-expanded="false" style="height: 0px;">
+                                        <div class="panel-body">
+                                            <div class="list-group"> <a href="Phys219nc.html" class="list-group-item list-group-item-action">Paper 2</a> </div>
+                                            <div class="list-group"> <a href="Phys319nc.html" class="list-group-item list-group-item-action">Paper 3</a> </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="panel panel-default">
+                                    <div class="panel-heading">
+                                        <h4 data-toggle="collapse" data-parent="#accordion" href="#collapse3" class="panel-title expand collapsed" aria-expanded="false">
+                                            <div class="right-arrow pull-right">+</div>
+                                            <a href="#">MAY/JUN. WASSCE 2011</a>
+                                        </h4>
+                                    </div>
+                                    <div id="collapse3" class="panel-collapse collapse" aria-expanded="false" style="height: 0px;">
+                                        <div class="panel-body">
+                                            <div class="list-group"> <a href="Phys120mc.html" class="list-group-item list-group-item-action">Paper 1</a> </div>
+                                            <div class="list-group"> <a href="Phys220mc.html" class="list-group-item list-group-item-action">Paper 2</a> </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="panel panel-default">
+                                    <div class="panel-heading">
+                                        <h4 data-toggle="collapse" data-parent="#accordion" href="#collapse4" class="panel-title expand collapsed" aria-expanded="false">
+                                            <div class="right-arrow pull-right">+</div>
+                                            <a href="#">NOV/DEC WASSCE (PRIVATE). 2011</a>
+                                        </h4>
+                                    </div>
+                                    <div id="collapse4" class="panel-collapse collapse" aria-expanded="false" style="height: 0px;">
+                                        <div class="panel-body">
+                                            <div class="list-group"> <a href="Phys220nc.html" class="list-group-item list-group-item-action">Paper 2</a> </div>
+                                            <div class="list-group"> <a href="Phys320nc.html" class="list-group-item list-group-item-action">Paper 3</a> </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="panel panel-default">
+                                    <div class="panel-heading">
+                                        <h4 data-toggle="collapse" data-parent="#accordion" href="#collapse5" class="panel-title expand collapsed" aria-expanded="false">
+                                            <div class="right-arrow pull-right">+</div>
+                                            <a href="#">MAY/JUN. WASSCE 2012</a>
+                                        </h4>
+                                    </div>
+                                    <div id="collapse5" class="panel-collapse collapse" aria-expanded="false" style="height: 0px;">
+                                        <div class="panel-body">
+                                            <div class="list-group"> <a href="Phys121mc.html" class="list-group-item list-group-item-action">Paper 1A & 1B </a> </div>
+                                            <div class="list-group"> <a href="Phys221mc.html" class="list-group-item list-group-item-action">Paper 2</a> </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="panel panel-default">
+                                    <div class="panel-heading">
+                                        <h4 data-toggle="collapse" data-parent="#accordion" href="#collapse6" class="panel-title expand collapsed" aria-expanded="false">
+                                            <div class="right-arrow pull-right">+</div>
+                                            <a href="#">NOV/DEC WASSCE (PRIVATE). 2012</a>
+                                        </h4>
+                                    </div>
+                                    <div id="collapse6" class="panel-collapse collapse" aria-expanded="false" style="height: 0px;">
+                                        <div class="panel-body">
+                                            <div class="list-group"> <a href="Phys221nc.html" class="list-group-item list-group-item-action">Paper 2</a> </div>
+                                            <div class="list-group"> <a href="Phys321nc.html" class="list-group-item list-group-item-action">Paper 3</a> </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="panel panel-default">
+                                    <div class="panel-heading">
+                                        <h4 data-toggle="collapse" data-parent="#accordion" href="#collapse7" class="panel-title expand collapsed" aria-expanded="false">
+                                            <div class="right-arrow pull-right">+</div>
+                                            <a href="#">MAY/JUN. WASSCE 2013</a>
+                                        </h4>
+                                    </div>
+                                    <div id="collapse7" class="panel-collapse collapse" aria-expanded="false" style="height: 0px;">
+                                        <div class="panel-body">
+                                            <div class="list-group"> <a href="Phys122mc.html" class="list-group-item list-group-item-action">Paper 1A & 1B </a> </div>
+
+                                            <div class="list-group"> <a href="Phys222mc.html" class="list-group-item list-group-item-action">Paper 2</a> </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="panel panel-default">
+                                    <div class="panel-heading">
+                                        <h4 data-toggle="collapse" data-parent="#accordion" href="#collapse8" class="panel-title expand collapsed" aria-expanded="false">
+                                            <div class="right-arrow pull-right">+</div>
+                                            <a href="#">NOV/DEC WASSCE (PRIVATE). 2013</a>
+                                        </h4>
+                                    </div>
+                                    <div id="collapse8" class="panel-collapse collapse" aria-expanded="false" style="height: 0px;">
+                                        <div class="panel-body">
+                                            <div class="list-group"> <a href="Phys222nc.html" class="list-group-item list-group-item-action">Paper 2</a> </div>
+                                            <div class="list-group"> <a href="Phys322nc.html" class="list-group-item list-group-item-action">Paper 3A & 3B </a> </div>
+
+
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="col-md-4">
+                                <div class="panel panel-default">
+                                    <div class="panel-heading">
+                                        <h4 data-toggle="collapse" data-parent="#accordion" href="#collapse9" class="panel-title expand collapsed" aria-expanded="false">
+                                            <div class="right-arrow pull-right">+</div>
+                                            <a href="#">MAY/JUN. WASSCE 2014</a>
+                                        </h4>
+                                    </div>
+                                    <div id="collapse9" class="panel-collapse collapse" aria-expanded="false" style="height: 0px;">
+                                        <div class="panel-body">
+                                            <div class="list-group"> <a href="Phys223mc.html" class="list-group-item list-group-item-action">Paper 2</a> </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="col-md-4">
+                                <div class="panel panel-default">
+                                    <div class="panel-heading">
+                                        <h4 data-toggle="collapse" data-parent="#accordion" href="#collapse10" class="panel-title expand collapsed" aria-expanded="false">
+                                            <div class="right-arrow pull-right">+</div>
+                                            <a href="#">NOV/DEC WASSCE (PRIVATE). 2014</a>
+                                        </h4>
+                                    </div>
+                                    <div id="collapse10" class="panel-collapse collapse" aria-expanded="false" style="height: 0px;">
+                                        <div class="panel-body">
+                                            <div class="list-group"> <a href="Phys3223nc.html" class="list-group-item list-group-item-action">Paper 3A</a> </div>
+                                            <div class="list-group"> <a href="Phys3223nq1B.html" class="list-group-item list-group-item-action">Paper 3B</a> </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="col-md-4">
+                                <div class="panel panel-default">
+                                    <div class="panel-heading">
+                                        <h4 data-toggle="collapse" data-parent="#accordion" href="#collapse11" class="panel-title expand collapsed" aria-expanded="false">
+                                            <div class="right-arrow pull-right">+</div>
+                                            <a href="#">MAY/JUN. WASSCE 2015</a>
+                                        </h4>
+                                    </div>
+                                    <div id="collapse11" class="panel-collapse collapse" aria-expanded="false" style="height: 0px;">
+                                        <div class="panel-body">
+                                            <div class="list-group"> <a href="Phys224mc.html" class="list-group-item list-group-item-action">Paper 2</a> </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+
+                            <div class="col-md-4">
+                                <div class="panel panel-default">
+                                    <div class="panel-heading">
+                                        <h4 data-toggle="collapse" data-parent="#accordion" href="#collapse12" class="panel-title expand collapsed" aria-expanded="false">
+                                            <div class="right-arrow pull-right">+</div>
+                                            <a href="#">NOV/DEC WASSCE (PRIVATE). 2015</a>
+                                        </h4>
+                                    </div>
+
+                                    <div id="collapse12" class="panel-collapse collapse" aria-expanded="false" style="height: 0px;">
+                                        <div class="panel-body">
+                                            <div class="list-group"> <a href="Phys224nc.html" class="list-group-item list-group-item-action">Paper 2</a> </div>
+                                            <div class="list-group"> <a href="Phys324nc.html" class="list-group-item list-group-item-action">Paper 3A</a> </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        <div class="col-md-4">
+                            <div class="panel panel-default">
+                                <div class="panel-heading">
+                                    <h4 data-toggle="collapse" data-parent="#accordion" href="#collapse13" class="panel-title expand collapsed" aria-expanded="false">
+                                        <div class="right-arrow pull-right">+</div>
+                                        <a href="#">WASSCE FOR SCHOOL CANDIDATES 2016</a>
+                                    </h4>
+                                </div>
+                                <div id="collapse13" class="panel-collapse collapse" aria-expanded="false" style="height: 0px;">
+                                    <div class="panel-body">
+                                        <div class="list-group"> <a href="Phys225mc.html" class="list-group-item list-group-item-action">Paper 2</a> </div>
+                                        <div class="list-group"> <a href="Phys3225mc.html" class="list-group-item list-group-item-action">Paper 3A & 3B </a> </div>
+
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="panel panel-default">
+                                <div class="panel-heading">
+                                    <h4 data-toggle="collapse" data-parent="#accordion" href="#collapse18" class="panel-title expand collapsed" aria-expanded="false">
+                                        <div class="right-arrow pull-right">+</div>
+                                        <a href="#">WASSCE FOR PRIVATE CANDIDATES 2016</a>
+                                    </h4>
+                                </div>
+                                <div id="collapse18" class="panel-collapse collapse" aria-expanded="false" style="height: 0px;">
+                                    <div class="panel-body">
+                                        <div class="list-group"> <a href="Phys225nc.html" class="list-group-item list-group-item-action">Paper 2</a> </div>
+                                        <div class="list-group"> <a href="Phys325nc.html" class="list-group-item list-group-item-action">Paper 3A & 3B </a> </div>
+
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="panel panel-default">
+                                <div class="panel-heading">
+                                    <h4 data-toggle="collapse" data-parent="#accordion" href="#collapse19" class="panel-title expand collapsed" aria-expanded="false">
+                                        <div class="right-arrow pull-right">+</div>
+                                        <a href="#">WASSCE FOR SCHOOL CANDIDATES 2017</a>
+                                    </h4>
+                                </div>
+                                <div id="collapse19" class="panel-collapse collapse" aria-expanded="false" style="height: 0px;">
+                                    <div class="panel-body">
+                                        <div class="list-group"> <a href="Phys226mc.html" class="list-group-item list-group-item-action">Paper 2</a> </div>
+                                        <div class="list-group"> <a href="Phys326mc.html" class="list-group-item list-group-item-action">Paper 3A & 3B </a> </div>
+
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="panel panel-default">
+                                <div class="panel-heading">
+                                    <h4 data-toggle="collapse" data-parent="#accordion" href="#collapse20" class="panel-title expand collapsed" aria-expanded="false">
+                                        <div class="right-arrow pull-right">+</div>
+                                        <a href="#">WASSCE FOR PRIVATE CANDIDATES 2017</a>
+                                    </h4>
+                                </div>
+                                <div id="collapse20" class="panel-collapse collapse" aria-expanded="false" style="height: 0px;">
+                                    <div class="panel-body">
+                                        <div class="list-group"> <a href="Phys226nc.html" class="list-group-item list-group-item-action">Paper 2</a> </div>
+                                        <div class="list-group"> <a href="Phys326nc.html" class="list-group-item list-group-item-action">Paper 3A & 3B </a> </div>
+
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="panel panel-default">
+                                <div class="panel-heading">
+                                    <h4 data-toggle="collapse" data-parent="#accordion" href="#collapse21" class="panel-title expand collapsed" aria-expanded="false">
+                                        <div class="right-arrow pull-right">+</div>
+                                        <a href="#">WASSCE (PRIVATE CANDIDATES) 1ST SERIES 2018</a>
+                                    </h4>
+                                </div>
+                                <div id="collapse21" class="panel-collapse collapse" aria-expanded="false" style="height: 0px;">
+                                    <div class="panel-body">
+                                        <div class="list-group"> <a href="Phys227jc.html" class="list-group-item list-group-item-action">Paper 2</a> </div>
+                                        <div class="list-group"> <a href="Phys327jc.html" class="list-group-item list-group-item-action">Paper 3A & 3B </a> </div>
+
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="panel panel-default">
+                                <div class="panel-heading">
+                                    <h4 data-toggle="collapse" data-parent="#accordion" href="#collapse22" class="panel-title expand collapsed" aria-expanded="false">
+                                        <div class="right-arrow pull-right">+</div>
+                                        <a href="#">WASSCE FOR SCHOOL CANDIDATES 2018</a>
+                                    </h4>
+                                </div>
+                                <div id="collapse22" class="panel-collapse collapse" aria-expanded="false" style="height: 0px;">
+                                    <div class="panel-body">
+                                        <div class="list-group"> <a href="Phys227mc.html" class="list-group-item list-group-item-action">Paper 2</a> </div>
+                                        <div class="list-group"> <a href="Phys327mc.html" class="list-group-item list-group-item-action">Paper 3A & 3B </a> </div>
+
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="panel panel-default">
+                                <div class="panel-heading">
+                                    <h4 data-toggle="collapse" data-parent="#accordion" href="#collapse23" class="panel-title expand collapsed" aria-expanded="false">
+                                        <div class="right-arrow pull-right">+</div>
+                                        <a href="#">WASSCE (PRIVATE CANDIDATES) 2ND SERIES 2018</a>
+                                    </h4>
+                                </div>
+                                <div id="collapse23" class="panel-collapse collapse" aria-expanded="false" style="height: 0px;">
+                                    <div class="panel-body">
+                                        <div class="list-group"> <a href="Phys227ac.html" class="list-group-item list-group-item-action">Paper 2</a> </div>
+                                        <div class="list-group"> <a href="Phys327ac.html" class="list-group-item list-group-item-action">Paper 3A & 3B </a> </div>
+
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                <div class="col-md-4">
+                                <div class="panel panel-default">
+                                    <div class="panel-heading">
+                                        <h4 data-toggle="collapse" data-parent="#accordion" href="#collapse24"
+                                            class="panel-title expand collapsed" aria-expanded="false">
+                                            <div class="right-arrow pull-right">+</div>
+                                            <a href="#">WASSCE (PRIVATE CANDIDATES) 1st SERIES 2019</a>
+                                        </h4>
+                                    </div>
+                                    <div id="collapse24" class="panel-collapse collapse" aria-expanded="false"
+                                        style="height: 0px;">
+                                        <div class="panel-body">
+                                            <div class="list-group"> <a href="Phys228jc.html"
+                                                    class="list-group-item list-group-item-action">Paper 2</a> </div>
+                                            <div class="list-group"> <a href="phys229pq.html"
+                                                    class="list-group-item list-group-item-action">Paper 3</a> </div>
+
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="panel panel-default">
+                                    <div class="panel-heading">
+                                        <h4 data-toggle="collapse" data-parent="#accordion" href="#collapse28"
+                                            class="panel-title expand collapsed" aria-expanded="false">
+                                            <div class="right-arrow pull-right">+</div>
+                                            <a href="#">WASSCE (PRIVATE CANDIDATES) 2ND SERIES 2019</a>
+                                        </h4>
+                                    </div>
+                                    <div id="collapse28" class="panel-collapse collapse" aria-expanded="false"
+                                        style="height: 0px;">
+                                        <div class="panel-body">
+                                            <div class="list-group"> <a href="phys229dq.html"
+                                                    class="list-group-item list-group-item-action">Paper 2</a> </div>
+                                            <div class="list-group"> <a href="phys229cq.html"
+                                                    class="list-group-item list-group-item-action">Paper 3 </a>
+                                            </div>
+
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="panel panel-default">
+                                    <div class="panel-heading">
+                                        <h4 data-toggle="collapse" data-parent="#accordion" href="#collapse29"
+                                            class="panel-title expand collapsed" aria-expanded="false">
+                                            <div class="right-arrow pull-right">+</div>
+                                            <a href="#">WASSCE SCHOOL CANDIDATES 2019</a>
+                                        </h4>
+                                    </div>
+                                    <div id="collapse29" class="panel-collapse collapse" aria-expanded="false"
+                                        style="height: 0px;">
+                                        <div class="panel-body">
+                                            <div class="list-group"> <a href="phys228mc.html"
+                                                    class="list-group-item list-group-item-action">Paper 2</a> </div>
+                                            <div class="list-group"> <a href="phys328mc.html"
+                                                    class="list-group-item list-group-item-action">Paper 3 </a>
+                                            </div>
+
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                    
+                    
+                    <div class="col-md-4">
+                            <div class="panel panel-default">
+                                <div class="panel-heading">
+                                    <h4 data-toggle="collapse" data-parent="#accordion" href="#collapse27" class="panel-title expand collapsed" aria-expanded="false">
+                                        <div class="right-arrow pull-right">+</div>
+                                        <a href="#">WASSCE (PRIVATE CANDIDATES) 1ST SERIES 2020</a>
+                                    </h4>
+                                </div>
+                                <div id="collapse27" class="panel-collapse collapse" aria-expanded="false" style="height: 0px;">
+                                    <div class="panel-body">
+                                        <div class="list-group"> <a href="Phys230jc.html" class="list-group-item list-group-item-action">Paper 2</a> </div>
+                                        <div class="list-group"> <a href="Phys330jc.html" class="list-group-item list-group-item-action">Paper 3A & 3B </a> </div>
+
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="panel panel-default">
+                                <div class="panel-heading">
+                                    <h4 data-toggle="collapse" data-parent="#accordion" href="#collapse35" class="panel-title expand collapsed" aria-expanded="false">
+                                        <div class="right-arrow pull-right">+</div>
+                                        <a href="#">WASSCE (PRIVATE CANDIDATES) 2ND SERIES 2020</a>
+                                    </h4>
+                                </div>
+                                <div id="collapse35" class="panel-collapse collapse" aria-expanded="false" style="height: 0px;">
+                                    <div class="panel-body">
+                                        <div class="list-group"> <a href="Phys230ac.html" class="list-group-item list-group-item-action">Paper 2</a> </div>
+                                        <div class="list-group"> <a href="Phys330ac.html" class="list-group-item list-group-item-action">Paper 3 </a> </div>
+
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+<div class="col-md-4">
+                            <div class="panel panel-default">
+                                <div class="panel-heading">
+                                    <h4 data-toggle="collapse" data-parent="#accordion" href="#collapse26" class="panel-title expand collapsed" aria-expanded="false">
+                                        <div class="right-arrow pull-right">+</div>
+                                        <a href="#">WASSCE FOR SCHOOL CANDIDATES 2020</a>
+                                    </h4>
+                                </div>
+                                <div id="collapse26" class="panel-collapse collapse" aria-expanded="false" style="height: 0px;">
+                                    <div class="panel-body">
+                                        <div class="list-group"> <a href="Phys230mc.html" class="list-group-item list-group-item-action">Paper 2</a> </div>
+                                        <div class="list-group"> <a href="Phys330mc.html" class="list-group-item list-group-item-action">Paper 3A & 3B </a> </div>
+
+                                    </div>
+                                </div>
+                            </div>
+                        </div>  
+<div class="col-md-4">
+                            <div class="panel panel-default">
+                                <div class="panel-heading">
+                                    <h4 data-toggle="collapse" data-parent="#accordion" href="#collapse32" class="panel-title expand collapsed" aria-expanded="false">
+                                        <div class="right-arrow pull-right">+</div>
+                                        <a href="#">WASSCE (PRIVATE CANDIDATES) 1ST SERIES 2021</a></h4>
+                                </div>
+                                <div id="collapse32" class="panel-collapse collapse" aria-expanded="false" style="height: 0px;">
+                                    <div class="panel-body">
+                                        <div class="list-group"> <a href="Phys231jc.html" class="list-group-item list-group-item-action">Paper 2</a> </div>
+                                        <div class="list-group"> <a href="Phys330jc.html" class="list-group-item list-group-item-action">Paper 3 </a> </div>
+
+                                    </div>
+                                </div>
+                            </div>
+                        </div>                        <div class="col-md-4">
+                            <div class="panel panel-default">
+                                <div class="panel-heading">
+                                    <h4 data-toggle="collapse" data-parent="#accordion" href="#collapse33" class="panel-title expand collapsed" aria-expanded="false">
+                                        <div class="right-arrow pull-right">+</div>
+                                        <a href="#">WASSCE FOR SCHOOL CANDIDATES 2021</a>
+                                    </h4>
+                                </div>
+                                <div id="collapse33" class="panel-collapse collapse" aria-expanded="false" style="height: 0px;">
+                                    <div class="panel-body">
+                                        <div class="list-group"> <a href="Phys231mc.html" class="list-group-item list-group-item-action">Paper 2</a> </div>
+                                        <div class="list-group"> <a href="Phys333mc.html" class="list-group-item list-group-item-action">Paper 3A & 3B </a> </div>
+
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                                                <div class="col-md-4">
+                            <div class="panel panel-default">
+                                <div class="panel-heading">
+                                    <h4 data-toggle="collapse" data-parent="#accordion" href="#collapse40" class="panel-title expand collapsed" aria-expanded="false">
+                                        <div class="right-arrow pull-right">+</div>
+                                        <a href="#">WASSCE (PRIVATE CANDIDATES) 1ST SERIES 2022</a></h4>
+                                </div>
+                                <div id="collapse40" class="panel-collapse collapse" aria-expanded="false" style="height: 0px;">
+                                    <div class="panel-body">
+                                        <div class="list-group"> <a href="Phys235jc.html" class="list-group-item list-group-item-action">Paper 2</a> </div>
+                                        <div class="list-group"> <a href="Phys335jc.html" class="list-group-item list-group-item-action">Paper 3 </a> </div>
+
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="panel panel-default">
+                                <div class="panel-heading">
+                                    <h4 data-toggle="collapse" data-parent="#accordion" href="#collapse41" class="panel-title expand collapsed" aria-expanded="false">
+                                        <div class="right-arrow pull-right">+</div>
+                                        <a href="#">WASSCE (PRIVATE CANDIDATES) 2ND SERIES 2022</a>
+                                    </h4>
+                                </div>
+                                <div id="collapse41" class="panel-collapse collapse" aria-expanded="false" style="height: 0px;">
+                                    <div class="panel-body">
+                                        <div class="list-group"> <a href="Phys235ac.html" class="list-group-item list-group-item-action">Paper 2</a> </div>
+                                        <div class="list-group"> <a href="Phys335ac.html" class="list-group-item list-group-item-action">Paper 3</a> </div>
+
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="panel panel-default">
+                                <div class="panel-heading">
+                                    <h4 data-toggle="collapse" data-parent="#accordion" href="#collapse45" class="panel-title expand collapsed" aria-expanded="false">
+                                        <div class="right-arrow pull-right">+</div>
+                                        <a href="#">WASSCE FOR SCHOOL CANDIDATES 2023</a>
+                                    </h4>
+                                </div>
+                                <div id="collapse45" class="panel-collapse collapse" aria-expanded="false" style="height: 0px;">
+                                    <div class="panel-body">
+                                        <div class="list-group"> <a href="Phys240mc.html" class="list-group-item list-group-item-action">Paper 2</a> </div>
+                                        <div class="list-group"> <a href="Phys340mc.html" class="list-group-item list-group-item-action">Paper 3A & 3B </a> </div>
+
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        </div>
+                    <!-- InstanceEndEditable -->
+  </div>
+</div>
+<br />
+                <div class="navbar navbar-default navbar-static-bottom">
+                    <p class="navbar-text" style="text-align:center;float:none;">
+                        Copyright © 2018. The West African Examinations Council. All rights reserved.<br />
+                        Powered by <a href="http://www.sidmach.com" target="_blank" class="">
+                            Sidmach Technologies (Nigeria) Limited</a>.
+                    </p>
+                </div>
+                <a href="#" target="_blank" class="">
+                </a>
+          </div><a href="#" target="_blank" class="">
+
+            </a>
+        </div><a href="#" target="_blank" class="">
+
+        </a>
+    </div>
+    <script type="text/javascript">
+        $(document).ready(function () {
+
+
+            /*Menu-toggle*/
+            $("#menu-toggle").click(function (e) {
+                e.preventDefault();
+                $("#wrapper").toggleClass("active");
+            });
+
+            /*Scroll Spy*/
+            $('body').scrollspy({ target: '#spy', offset: 80 });
+
+            /*Smooth link animation*/
+            $('a[href*=#]:not([href=#])').click(function () {
+                if (location.pathname.replace(/^\//, '') == this.pathname.replace(/^\//, '') || location.hostname == this.hostname) {
+
+                    var target = $(this.hash);
+                    target = target.length ? target : $('[name=' + this.hash.slice(1) + ']');
+                    if (target.length) {
+                        $('html,body').animate({
+                            scrollTop: target.offset().top
+                        }, 1000);
+                        return false;
+                    }
+                }
+            });
+
+        });
+    </script>
+    <script type="text/javascript">
+$(function() {
+  $(".expand").on( "click", function() {
+    // $(this).next().slideToggle(200);
+    $expand = $(this).find(">:first-child");
+    
+    if($expand.text() == "+") {
+      $expand.text("-");
+    } else {
+      $expand.text("+");
+    }
+  });
+});
+</script>
+</body>
+<!-- InstanceEnd --></html>
