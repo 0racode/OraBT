@@ -90,6 +90,7 @@ def main():
         by_subject.setdefault(r["subject"], []).append(r)
 
     updates, inserts, near, kept_confirmed = [], [], [], 0
+    report = []   # (score, subject, year, WAEC text, library text) of every match, so the weakest can be read in a dry run
     stats = {"matched": 0, "answer_added": 0, "draft_replaced": 0, "specimens_added": 0, "figures_added": 0}
     for subject, rows in sorted(by_subject.items()):
         ex = existing_rows(subject)
@@ -117,6 +118,7 @@ def main():
             if r["id"] in match:
                 e = by_id[match[r["id"]][0]]
                 stats["matched"] += 1
+                report.append((match[r["id"]][1], subject, r["year"], r["question"], full_text(e)))
                 patch = {"id": e["id"], "subject": e["subject"], "question": e["question"]}
                 if r["answer"] and (not has_answer(e) or e.get("answer_status") == "ai_draft"):
                     patch["answer"] = r["answer"]; patch["answer_status"] = "confirmed"
@@ -144,6 +146,10 @@ def main():
     for subj in sorted({i['subject'] for i in inserts}):
         n = sum(1 for i in inserts if i["subject"] == subj)
         print(f"  {subj}: {n}")
+    report.sort(key=lambda x: x[0])
+    print("weakest matches (score | subject year | WAEC text || library text):")
+    for sc, subj, yr, a, b in report[:int(os.environ.get("REPORT_N", "12"))]:
+        print(f"  {sc:.2f} | {subj} {yr} | {' '.join(a.split())[:90]} || {' '.join(b.split())[:90]}")
     if near:
         print(f"near matches left alone (similarity {NEAR}-{THRESHOLD}; inserted as new rows): {len(near)}")
         for x in near[:10]:
