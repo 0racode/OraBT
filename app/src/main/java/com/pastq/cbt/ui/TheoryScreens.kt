@@ -247,6 +247,18 @@ private fun TheoryQuestion(list: List<TheoryRow>, pos: Int, onPos: (Int) -> Unit
                 Text("${pos + 1} of ${list.size}", style = MaterialTheme.typography.bodySmall)
                 Text(metaOf(q), style = MaterialTheme.typography.bodySmall)
             }
+            if (q.specimens.isNotBlank()) {
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("List of specimens", fontWeight = FontWeight.Bold)
+                        Text(
+                            "Your school sets these out for the practical and labels them A, B, C… If you practise alone, picture each one.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        HtmlText(q.specimens)
+                    }
+                }
+            }
             if (q.question.isNotBlank()) HtmlText(q.question, style = MaterialTheme.typography.bodyLarge)
             QuestionImage(q.image)
             parts.forEach { p ->
@@ -281,6 +293,7 @@ private fun TheoryQuestion(list: List<TheoryRow>, pos: Int, onPos: (Int) -> Unit
                             HtmlText(q.answer)
                         }
                     }
+                    QuestionImage(q.answer_image)
                 } else if (!q.hasAnswer()) {
                     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
                         Text("No model answer has been added for this question yet.", Modifier.padding(10.dp))

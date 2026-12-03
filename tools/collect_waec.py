@@ -315,7 +315,7 @@ def parse_question(htm, url):
             spec_lines.extend(clean_lines("\n".join(blocks(_wrap(k), Ctx(url)))))
             k.extract()
     if spec_lines:
-        specimens = "\n".join(l for l in spec_lines if l)
+        specimens = "\n".join(l for l in spec_lines if l and not SPEC_RE.search(plain(l)))   # the app adds its own heading
     # the question text; letters (a)(b)... are added to bullet items only when the text has no explicit "(a)" of its own
     qtext = to_text(inner, Ctx(url), False)
     if not re.search(r"^\s*(<[^>]+>)*\(?\s*a\s*[).]", qtext, re.I | re.M):   # no explicit (a): the lettered list lost its letters
@@ -323,7 +323,10 @@ def parse_question(htm, url):
     else:
         qtext = to_text(inner, qctx, False)
     lines = qtext.split("\n")
-    while lines and (not lines[0].strip() or Q_RE.match(plain(lines[0]))):   # drop the "QUESTION 1" heading (the number is its own field)
+    head = [i for i, l in enumerate(lines[:4]) if Q_RE.match(plain(l))]    # drop the "QUESTION 1" heading (the number is its own field)
+    for i in reversed(head):
+        lines.pop(i)
+    while lines and not lines[0].strip():
         lines.pop(0)
     qtext = fix_tags("\n".join(lines))
     answer, comment = "", ""

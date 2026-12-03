@@ -33,6 +33,10 @@ data class TheoryRow(
     /** Set on AI drafts the AI was unsure about ("unsure"); only sent to the main admin's review list. */
     val review_status: String = "",
     val image: String = "",
+    /** The specimens the school sets out for a practical paper ("Specimen A – ..."), shown above the question. */
+    val specimens: String = "",
+    /** Figures of the marking scheme; shown only after "Show answer". */
+    val answer_image: String = "",
     val source: String = "",
     val source_url: String = "",
 ) {
