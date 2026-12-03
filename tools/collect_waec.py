@@ -298,6 +298,12 @@ def parse_question(htm, url):
     # specimen list: everything from "LIST OF SPECIMENS" up to the "QUESTION n" heading
     specimens = ""
     inner = top
+    while True:     # the markup nests topcontent inside topcontent: step down to the level that holds the paragraphs
+        kids = [k for k in inner.children if isinstance(k, Tag) or (isinstance(k, NavigableString) and str(k).strip() and k.__class__.__name__ not in ("Comment",))]
+        if len(kids) == 1 and isinstance(kids[0], Tag) and kids[0].name == "div":
+            inner = kids[0]
+        else:
+            break
     spec_lines, in_spec = [], False
     for k in list(inner.find_all(["p", "ul", "ol", "table", "h3", "h4"], recursive=False)):
         txt = norm(k.get_text(" "))

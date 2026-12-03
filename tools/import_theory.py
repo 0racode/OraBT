@@ -11,7 +11,8 @@ Re-running is safe: each question gets a stable id from its content, so the same
 
 Fields (names are case-insensitive; CSV needs a header row):
   subject*, question* (or at least one part), exam_type, year, kind (theory|practical, default theory), number,
-  parts (JSON list of {"label","text","marks","answer"}; in CSV a JSON string), answer, image, source, source_url
+  parts (JSON list of {"label","text","marks","answer"}; in CSV a JSON string), answer, answer_status, image, answer_image,
+  specimens (the list of specimens given for a practical paper), source, source_url
 """
 import csv, hashlib, json, os, re, sys, urllib.request, urllib.error
 
@@ -98,6 +99,8 @@ def build(raw, n, problems):
         "image": "\n".join(u for u in images if u.startswith("https://")),
         "source": norm(raw.get("source")), "source_url": norm(raw.get("source_url")),
         "answer_status": status,
+        "specimens": str(raw.get("specimens") or "").strip(),
+        "answer_image": "\n".join(u.strip() for u in str(raw.get("answer_image") or "").replace(",", "\n").split() if u.strip().startswith("https://")),
     }
 
 
