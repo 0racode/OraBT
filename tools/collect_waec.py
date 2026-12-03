@@ -275,6 +275,8 @@ def parse_paper_home(htm):
 
 SPEC_RE = re.compile(r"list\s+of\s+specimens?", re.I)
 Q_RE = re.compile(r"^\s*question\s*\d+[A-Za-z]?\b", re.I)
+# where the specimen list ends and the question itself starts: "QUESTION 1", "1. Study specimens ...", "Study ...", "You are provided ..."
+END_RE = re.compile(r"^\s*(\d+\s*[.)]|question\b|study\b|you are\b|use\b)", re.I)
 
 
 def parse_question(htm, url):
@@ -310,13 +312,14 @@ def parse_question(htm, url):
         txt = norm(k.get_text(" "))
         if SPEC_RE.search(txt):
             in_spec = True
-        elif in_spec and Q_RE.match(txt):
+        elif in_spec and END_RE.match(txt):
             in_spec = False
         if in_spec:
             spec_lines.extend(clean_lines("\n".join(blocks(_wrap(k), Ctx(url)))))
             k.extract()
     if spec_lines:
         specimens = "\n".join(l for l in spec_lines if l and not SPEC_RE.search(plain(l)))   # the app adds its own heading
+        specimens = re.sub(r"Specimen\s*\n+\s*([A-Z])\s*\n+\s*[-–]\s*", r"Specimen \1 – ", specimens)
     # the question text; letters (a)(b)... are added to bullet items only when the text has no explicit "(a)" of its own
     qtext = to_text(inner, Ctx(url), False)
     if not re.search(r"^\s*(<[^>]+>)*\(?\s*a\s*[).]", qtext, re.I | re.M):   # no explicit (a): the lettered list lost its letters
@@ -330,6 +333,16 @@ def parse_question(htm, url):
     while lines and not lines[0].strip():
         lines.pop(0)
     qtext = fix_tags("\n".join(lines))
+    if not specimens and SPEC_RE.search(plain(qtext)):
+        # some papers put the list in the same block as the question: take it from the heading up to the question's own start
+        ql = qtext.split("\n")
+        a = next(i for i, l in enumerate(ql) if SPEC_RE.search(plain(l)))
+        b = next((i for i in range(a + 1, len(ql)) if END_RE.match(plain(ql[i]))), None)
+        if b:
+            block = "\n".join(ql[a + 1:b])
+            block = re.sub(r"Specimen\s*\n+\s*([A-Z])\s*\n+\s*[-–]\s*", r"Specimen \1 – ", block)    # "Specimen / A / - rain gauge" on three lines
+            specimens = "\n".join(l for l in (x.strip() for x in block.split("\n")) if l)
+            qtext = "\n".join(ql[:a] + ql[b:]).strip()
     answer, comment = "", ""
     if bottoms:
         atext = "\n".join(to_text(b, actx) for b in bottoms)
