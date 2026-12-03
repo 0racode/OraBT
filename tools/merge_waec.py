@@ -16,8 +16,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import import_theory as it
 
 READ_KEY = os.environ.get("SUPABASE_READ_KEY", "sb_publishable_E21JIx3tbNTX9K3bhR6Ieg_fZRL1xqj")
-THRESHOLD = float(os.environ.get("MATCH_THRESHOLD", "0.44"))
-NEAR = 0.30
+THRESHOLD = float(os.environ.get("MATCH_THRESHOLD", "0.75"))
+NEAR = 0.45
 WAEC_CREDIT = "WAEC e-learning (waeconline.org.ng)"
 
 
