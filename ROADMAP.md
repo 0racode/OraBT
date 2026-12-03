@@ -134,3 +134,19 @@ paper, then reveal the answer in the app. Nothing is marked, scored or saved.
 - Answers: `pastq-theory` edge function drafts answers with Gemini (`answer_status = 'ai_draft'`, students see a warning);
   the main admin reviews them under Theory > Admin: answers (confirm, edit or discard). Questions with pictures are skipped.
 - Not done yet: Android screen for theory.
+
+## WAEC e-learning as the source of theory/practical answers and specimen lists (2026-12-03)
+WAEC's own public site (waeconline.org.ng/e-learning, robots.txt: none) has, per past paper, the question, the Chief Examiner's
+expected answers (the marking scheme), practical specimen lists and the figures. It has NO objective papers (the objective bank can't be
+cross-checked against it). Official answers are preferred over AI drafts; the AI only fills what WAEC doesn't have.
+- `tools/collect_waec.py` + workflow "Collect WAEC e-learning questions": one request every 3 s, output `waec/run-<id>.jsonl` on the
+  `collected` branch. Paper 2 = theory, Paper 3 = practical (older sciences: Paper 1). Run it per batch of subjects (max_minutes up to 330;
+  `skip_collected` makes later runs continue where the last stopped).
+- `tools/merge_waec.py` + workflow "Merge WAEC into the library" (dry run by default, `apply=yes` writes): matches each WAEC question with
+  the copy already in the library (same subject, year, kind, similar text) and adds the expected answer (replaces an empty answer or an AI
+  draft; a person-confirmed answer is kept), the specimen list and the figures; questions the library lacks are inserted. Nothing is deleted.
+- Database: `pastq_theory.specimens` (list shown above the question, like WAECONLINE) and `answer_image` (marking-scheme figures, shown after
+  "Show answer"). Web and Android show both. WAEC figures are linked from WAEC's server (not mirrored yet).
+- Practical papers whose specimens are real objects (Biology, Agricultural Science, Animal Husbandry): the student sees the list and works
+  with what the school provides; no picture is needed, so those are not "missing pictures".
+- Housekeeping done the same day: `build.yml` publishes an APK only for app changes; the `pastq_ai_checks` migration is in the repo.
