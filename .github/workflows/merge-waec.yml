@@ -1,0 +1,42 @@
+name: Merge WAEC into the library
+# Loads collected WAEC e-learning runs (waec/*.jsonl on the `collected` branch) into public.pastq_theory.
+# Matches each question with the copy already in the library and adds WAEC's expected answer, specimen list and figures to it;
+# questions the library does not have yet are inserted. Nothing is deleted. Needs the repository secret SUPABASE_SERVICE_KEY
+# (never printed). Safe to re-run: new rows have stable ids and existing rows are only updated with missing information.
+on:
+  workflow_dispatch:
+    inputs:
+      files:
+        description: "File names in waec/ on the collected branch, space separated (empty = every run file)"
+        required: false
+        default: ""
+      apply:
+        description: "yes = write to Supabase, no = dry run (matches and summarises only)"
+        required: true
+        default: "no"
+
+jobs:
+  merge:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: collected
+          path: collected
+      - name: Merge
+        env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          FILES: ${{ github.event.inputs.files }}
+          APPLY: ${{ github.event.inputs.apply }}
+        run: |
+          set -e
+          list=""
+          if [ -z "$FILES" ]; then list="collected/waec/*.jsonl"; else
+            for f in $FILES; do
+              case "$f" in *[!A-Za-z0-9._-]*|"") echo "Bad file name: $f"; exit 1;; esac
+              test -f "collected/waec/$f" || { echo "No such file: $f"; exit 1; }
+              list="$list collected/waec/$f"
+            done
+          fi
+          if [ "$APPLY" = "yes" ]; then python3 tools/merge_waec.py $list --apply; else python3 tools/merge_waec.py $list; fi
