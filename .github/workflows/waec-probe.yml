@@ -1,0 +1,45 @@
+name: Probe WAECONLINE (save raw pages)
+# Saves the raw HTML of a few waeconline.org.ng e-learning pages (plus robots.txt) on the `collected` branch under
+# waec-probe/, so the collector can be written against the real page layout. Gentle: one request every 4 seconds,
+# honest User-Agent, a handful of pages only.
+on:
+  workflow_dispatch:
+    inputs:
+      paths:
+        description: "Paths under /e-learning/, space separated"
+        required: false
+        default: "Biology/Biomain.html Biology/Bio340mq1.html Biology/Bio340mq2.html Biology/Bio340mc.html Biology/Bio340mw.html Biology/Bio240mc.html Physics/Phys340mq1A.html Physics/Physmain.html Agriculture/Agricmain.html AHusbandry/AHusbandrymain.html Chemistry/chemmain.html"
+
+permissions:
+  contents: write
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch pages
+        env:
+          PATHS: ${{ github.event.inputs.paths }}
+        run: |
+          set -u
+          UA="PastQ-CBT-research (free educational app; contact via github.com/0racode/OraBT)"
+          mkdir -p out
+          curl -sS -L --max-time 40 -A "$UA" "https://www.waeconline.org.ng/robots.txt" -o out/robots.txt -w '[robots HTTP %{http_code}]\n' || true
+          for p in $PATHS; do
+            case "$p" in *[!A-Za-z0-9_./-]*) echo "skip odd path $p"; continue;; esac
+            sleep 4
+            f="out/$(echo "$p" | tr '/' '_')"
+            curl -sS -L --max-time 40 -A "$UA" "https://www.waeconline.org.ng/e-learning/$p" -o "$f" -w "$p HTTP %{http_code} %{size_download} bytes\n" || true
+          done
+      - name: Save on the data branch
+        run: |
+          set -e
+          mkdir -p /tmp/save && cp -r out/. /tmp/save/
+          git config user.name "collector"; git config user.email "collector@users.noreply.github.com"
+          git fetch origin collected || true
+          if git rev-parse --verify origin/collected >/dev/null 2>&1; then git checkout -B collected origin/collected; else git checkout --orphan collected; git rm -rf . >/dev/null 2>&1 || true; fi
+          rm -rf waec-probe; mkdir -p waec-probe; cp -r /tmp/save/. waec-probe/
+          git add waec-probe
+          git commit -m "WAECONLINE probe run ${{ github.run_id }}"
+          git push origin collected
