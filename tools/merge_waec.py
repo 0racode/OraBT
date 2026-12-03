@@ -104,12 +104,15 @@ def main():
                 s = similarity(r["question"], full_text(e))
                 if s >= NEAR:
                     pairs.append((s, r["id"], e["id"]))
+        rows_kind = {r["id"]: r["kind"] for r in rows}
         pairs.sort(reverse=True)
         match, used_w = {}, set()
         for s, rid, eid in pairs:
             if rid in used_w or eid in taken:
                 continue
-            if s >= THRESHOLD:
+            # Practical questions open with the same boilerplate ("All your burette readings ... must be recorded"), so a
+            # practical needs a near-identical match; a weaker pair is inserted as a new row rather than risk crossed answers.
+            if s >= (0.9 if rows_kind[rid] == "practical" else THRESHOLD):
                 match[rid] = (eid, s); used_w.add(rid); taken.add(eid)
             else:
                 near.append((subject, rid, eid, round(s, 2)))
