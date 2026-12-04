@@ -16,8 +16,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import import_theory as it
 
 READ_KEY = os.environ.get("SUPABASE_READ_KEY", "sb_publishable_E21JIx3tbNTX9K3bhR6Ieg_fZRL1xqj")
-THRESHOLD = float(os.environ.get("MATCH_THRESHOLD", "0.84"))
-NEAR = 0.45
+THRESHOLD = float(os.environ.get("MATCH_THRESHOLD", "0.80"))
+NEAR = 0.5
 WAEC_CREDIT = "WAEC e-learning (waeconline.org.ng)"
 
 
@@ -52,13 +52,14 @@ def full_text(row):
 
 
 def similarity(a, b):
-    """Share of the shorter text that appears in the longer one (the MySchool copy often drops the specimen list and tables)."""
+    """How much of the two texts is shared, counting both lengths (2*matched / (len a + len b)). Counting only the shorter text
+    matched a short stem inside a long question that merely shared its opening, e.g. two Literature questions on one novel."""
     wa, wb = words(a)[:150], words(b)[:150]
     if not wa or not wb:
         return 0.0
     sm = difflib.SequenceMatcher(None, wa, wb, autojunk=False)
     matched = sum(m.size for m in sm.get_matching_blocks())
-    return matched / min(len(wa), len(wb))
+    return 2 * matched / (len(wa) + len(wb))
 
 
 def has_answer(r):
