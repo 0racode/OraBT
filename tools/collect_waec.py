@@ -420,6 +420,10 @@ def main():
     idx = parse_index(get(SITE + "index.htm") or "")
     if not idx:
         sys.exit("Could not read the subject index.")
+    if WANT == ["list"]:       # SUBJECTS=list: print every subject folder on the site and stop
+        for f, (n, h) in sorted(idx.items()):
+            print(f"FOLDER {f} = {n}")
+        return
     folders = [f for f in idx if (not WANT and f in DEFAULT_FOLDERS) or (WANT and (f.lower() in WANT or idx[f][0].lower() in WANT))]
     print(f"{len(folders)} subject(s): {', '.join(folders)}", flush=True)
     for folder in folders:
