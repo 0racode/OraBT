@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import import_theory as it
 
 READ_KEY = os.environ.get("SUPABASE_READ_KEY", "sb_publishable_E21JIx3tbNTX9K3bhR6Ieg_fZRL1xqj")
-THRESHOLD = float(os.environ.get("MATCH_THRESHOLD", "0.75"))
+THRESHOLD = float(os.environ.get("MATCH_THRESHOLD", "0.84"))
 NEAR = 0.45
 WAEC_CREDIT = "WAEC e-learning (waeconline.org.ng)"
 
@@ -151,7 +151,7 @@ def main():
         print(f"  {subj}: {n}")
     report.sort(key=lambda x: x[0])
     print("weakest matches (score | subject year | WAEC text || library text):")
-    for sc, subj, yr, a, b in report[:int(os.environ.get("REPORT_N", "12"))]:
+    for sc, subj, yr, a, b in report[:int(os.environ.get("REPORT_N", "30"))]:
         print(f"  {sc:.2f} | {subj} {yr} | {' '.join(a.split())[:90]} || {' '.join(b.split())[:90]}")
     if near:
         print(f"near matches left alone (similarity {NEAR}-{THRESHOLD}; inserted as new rows): {len(near)}")
