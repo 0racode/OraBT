@@ -38,17 +38,18 @@ last = [0.0]
 stats = {"requests": 0, "questions": 0, "skipped": 0, "errors": 0}
 
 # WAEC's name -> the name the app already uses (see tools/import_theory.py SUBJECT_ALIASES and pastq-import).
-NAME_MAP = {"general mathematics": "Mathematics", "english language": "English Language", "lit-in-english": "Literature in English",
-            "christian religious studies": "Christian Religious Studies", "islamic studies": "Islamic Religious Studies",
-            "book keeping": "Book Keeping", "financial accounting": "Financial Accounting", "agricultural science": "Agricultural Science"}
+NAME_MAP = {"general mathematics": "Mathematics", "c.r.k": "Christian Religious Studies", "islamic studies": "Islamic Religious Studies",
+            "literature": "Literature in English", "book keeping": "Book Keeping", "financial accounting": "Accounting",
+            "visual art": "Fine Arts", "home management": "Home Economics"}
 # Subjects whose Paper 3 is a practical / alternative to practical. Everything else keeps Paper 3 out (oral, coursework, ...).
 PRACTICAL = {"biology", "chemistry", "physics", "agricultural science", "animal husbandry", "geography", "fisheries", "computer studies",
              "data processing", "catering craft practice", "food and nutrition", "basic electronics", "basic electricity", "health education",
-             "clothing and textiles", "garment making", "home management", "visual art", "technical drawing", "photography"}
+             "food & nutrition", "clothing and textiles", "garment making", "home management", "visual art", "technical drawing", "photography"}
 # The app's subject list: only these are collected when SUBJECTS is empty.
 DEFAULT_FOLDERS = ["Biology", "Chemistry", "Physics", "Agriculture", "AHusbandry", "Geography", "Mathematics", "Further", "English",
                    "Literature", "Economics", "Government", "Commerce", "Civic", "CRK", "Islamic", "Computer", "DataProcessing",
-                   "Marketing", "Insurance", "Office", "CateringCraft", "Yoruba", "History", "Financial", "BookKeeping", "Food", "Fisheries"]
+                   "Marketing", "Insurance", "Office", "CateringCraft", "Yoruba", "History", "Financial", "BookKeeping", "Food", "Fisheries",
+                   "Arabic", "French", "Hausa", "Igbo", "Music", "Physical", "Visual", "Home"]
 
 
 def out_of_time():
