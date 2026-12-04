@@ -1,0 +1,21 @@
+name: Remove unanswered duplicates of WAEC questions
+# Dry run by default. Deletes the old unanswered copy of a question only when it is clearly the same question as an answered WAEC row
+# (see tools/dedupe_waec.py). Needs the repository secret SUPABASE_SERVICE_KEY for apply=yes.
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: "yes = delete, no = dry run"
+        required: true
+        default: "no"
+jobs:
+  dedupe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dedupe
+        env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          APPLY: ${{ github.event.inputs.apply }}
+        run: |
+          if [ "$APPLY" = "yes" ]; then python3 tools/dedupe_waec.py --apply; else python3 tools/dedupe_waec.py; fi
