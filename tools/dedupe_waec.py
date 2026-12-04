@@ -57,6 +57,9 @@ def main():
                 # practicals share long boilerplate ("All your burette readings ..."), so they need a near-identical match
                 ok = nums_ok and (s >= (0.88 if u["kind"] == "practical" else 0.60) or (c >= 0.95 and n >= 8 and u["kind"] != "practical"))
                 score = max(s, c * 0.95 if n >= 8 else 0)
+                # never drop an older copy that has clearly more text (e.g. an extra part) than the WAEC row
+                if ok and len(mw.words(mw.full_text(u))) > 1.5 * len(mw.words(mw.full_text(w))):
+                    ok = False
                 if ok:
                     if score > cand.get(u["id"], (0,))[0]:
                         cand[u["id"]] = (score, w["id"], s, c)
