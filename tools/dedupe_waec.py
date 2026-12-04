@@ -5,7 +5,7 @@ merge_waec.py inserts a WAEC question as a new row when it cannot be sure it is 
 twice: the older copy (MySchool) without an answer and the WAEC copy with one. This deletes the unanswered older copy, but only when it
 is clearly the same question as an answered WAEC row:
   * same subject, year and kind; the older row has no answer, no AI draft and no part answers; the other row is from WAEC and answered;
-  * the texts are near-identical (word-sequence similarity >= 0.60), or one contains the other (>= 0.95 of the shorter text, shorter text
+  * the texts are near-identical (word-sequence similarity >= 0.60; >= 0.88 for practicals), or one contains the other (>= 0.95 of the shorter text, shorter text
     at least 8 words, e.g. the older copy only adds a section heading);
   * the numbers in both texts agree (two maths questions differing in their figures are never twins);
   * each is the other's best match.
@@ -54,7 +54,8 @@ def main():
                 s, c, n = scores(mw.full_text(u), mw.full_text(w))
                 nu, nw = numbers(mw.full_text(u)), numbers(mw.full_text(w))
                 nums_ok = (not nu and not nw) or (nu and nw and len(nu & nw) / len(nu | nw) >= 0.7)
-                ok = nums_ok and (s >= 0.60 or (c >= 0.95 and n >= 8))
+                # practicals share long boilerplate ("All your burette readings ..."), so they need a near-identical match
+                ok = nums_ok and (s >= (0.88 if u["kind"] == "practical" else 0.60) or (c >= 0.95 and n >= 8 and u["kind"] != "practical"))
                 score = max(s, c * 0.95 if n >= 8 else 0)
                 if ok:
                     if score > cand.get(u["id"], (0,))[0]:
