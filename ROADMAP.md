@@ -150,3 +150,15 @@ cross-checked against it). Official answers are preferred over AI drafts; the AI
 - Practical papers whose specimens are real objects (Biology, Agricultural Science, Animal Husbandry): the student sees the list and works
   with what the school provides; no picture is needed, so those are not "missing pictures".
 - Housekeeping done the same day: `build.yml` publishes an APK only for app changes; the `pastq_ai_checks` migration is in the repo.
+
+### WAEC import status (2026-12-04)
+- Collected and merged: every subject in the app's list, sessions 2008-2023 (collector now also reads the 2008-2014 table layout).
+  Folder list: run the collector with `SUBJECTS=list`. Never leave the "subjects" box empty (it falls back to Biology).
+- Matching: `tools/merge_waec.py` uses a symmetric word-sequence similarity, threshold 0.80 (practicals 0.90). Lower thresholds matched
+  different questions that share a stem (two Literature questions on one novel, "features of a developing economy" vs "of a Development
+  Bank"). Pairs below the threshold are inserted as new rows, so a few questions now exist twice (the MySchool copy without an answer
+  and the WAEC copy with one). Nothing is deleted; a later clean-up could hide the unanswered twin.
+- Backups before the writes: `pastq_theory_backup_20261203`, `pastq_theory_backup_20261204` (RLS on, no policies).
+- Theory/practical table after the merge: 10,513 questions, 5,414 with WAEC's expected answer, 1,132 AI drafts, 3,967 still without an answer
+  (the `pastq-theory` drafting job keeps filling those from the Gemini free quota).
+- Not on WAEC's site: objective papers (no cross-check possible), subjects outside the app's list, and sessions before 2008.
