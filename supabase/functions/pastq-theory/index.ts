@@ -8,6 +8,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 // The scheduled job (pg_cron, every 10 minutes) may call only "draft" and "status", with header x-job-token (name "theory-draft"
 // in pastq_jobs, same pattern as the other jobs). It can never confirm, discard or read drafts: that stays with the main admin.
 //
+// Open to students (no sign-in): answer {id}  returns the stored answer, or drafts one now if the question has none (see answerOnDemand).
 // Actions (POST JSON {action, ...}, header x-admin-token):
 //   status                      counts of questions by answer state
 //   draft {limit?}              draft answers for up to `limit` (max 8) questions that have no answer yet and no picture
@@ -107,6 +108,47 @@ const SCHEMA = {
   required: ["answer", "confident"],
 };
 
+const promptFor = (q: any) => {
+  const parts = Array.isArray(q.parts) ? q.parts.map((p: any) => `(${p.label ?? ""}) ${p.text ?? ""}`).join("\n") : "";
+  return `<question subject="${clip(q.subject, 60)}" exam="${clip(q.exam_type, 20)} ${clip(q.year, 6)}" paper="${clip(q.kind, 12)}" number="${clip(q.number, 10)}">\n${clip(q.question, 6000)}\n${clip(parts, 4000)}\n</question>`;
+};
+
+// On-demand drafting for students ("Show answer" on a question that has none). Open to everyone, so it is tightly limited:
+// per person (hashed IP) per hour, a daily cap that leaves a reserve for the scheduled job, and the save only fills a row that is
+// still empty, so two students asking at once cost one AI call at most and never overwrite a confirmed answer.
+const ASK_PER_HOUR = 12;
+const ASK_RESERVE = 150;             // the last part of the daily allowance stays for the scheduled drafting and the answer checker
+async function answerOnDemand(req: Request, id: string): Promise<Response> {
+  const read = async () => (await get(`pastq_theory?id=eq.${enc(id)}&select=id,subject,exam_type,year,kind,number,question,parts,answer,answer_status,image`))[0];
+  const row = await read();
+  if (!row) return fail("Question not found.", 404);
+  if (String(row.answer ?? "").trim()) return json({ answer: row.answer, answer_status: row.answer_status ?? "", drafted: false });
+  if (String(row.image ?? "").trim()) return json({ pending: true, reason: "picture" });   // the AI cannot see the picture
+  const ip = (req.headers.get("x-forwarded-for") ?? req.headers.get("cf-connecting-ip") ?? "unknown").split(",")[0].trim();
+  const who = (await sha256("pastq-ask:" + ip)).slice(0, 32);
+  const since = new Date(Date.now() - 3600_000).toISOString();
+  const cr = await rest(`pastq_theory_asks?who=eq.${who}&at=gt.${enc(since)}&select=id`, { headers: { Prefer: "count=exact", Range: "0-0" } });
+  const asked = Number((cr.headers.get("content-range") ?? "*/0").split("/")[1]) || 0;
+  if (asked >= ASK_PER_HOUR) return json({ pending: true, reason: "limit" });
+  await loadKey();
+  if (!GEMINI_KEY) return json({ pending: true, reason: "off" });
+  const { day, used } = await usedToday();
+  if (used >= DAILY_LIMIT - ASK_RESERVE) return json({ pending: true, reason: "cap" });
+  await rest("pastq_theory_asks", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ who }) });
+  let out: any;
+  try { out = await gemini(SYSTEM, promptFor(row), SCHEMA); } catch { return json({ pending: true, reason: "busy" }); }
+  await rest("pastq_ai_usage?on_conflict=day", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ day, calls: used + 1 }) });
+  const answer = clip(out?.answer, 8000).trim();
+  if (answer.length >= 3) {
+    await rest(`pastq_theory?id=eq.${enc(id)}&answer=eq.`, {
+      method: "PATCH", headers: { Prefer: "return=minimal" },
+      body: JSON.stringify({ answer, answer_status: "ai_draft", review_status: out?.confident === false ? "unsure" : "unchecked" }),
+    });
+  }
+  const now = await read();   // whoever saved first wins; everyone sees the stored answer
+  return String(now?.answer ?? "").trim() ? json({ answer: now.answer, answer_status: now.answer_status ?? "", drafted: true }) : json({ pending: true, reason: "empty" });
+}
+
 async function usedToday(): Promise<{ day: string; used: number }> {
   const day = new Date().toISOString().slice(0, 10);
   const ur = await get(`pastq_ai_usage?day=eq.${day}&select=calls`);
@@ -116,6 +158,11 @@ async function usedToday(): Promise<{ day: string; used: number }> {
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return fail("POST only.", 405);
+  if (req.headers.get("x-admin-token") == null && req.headers.get("x-job-token") == null) {
+    let b: any = null; try { b = await req.json(); } catch { /* handled below */ }
+    if (b?.action === "answer" && ID.test(String(b?.id ?? ""))) { try { return await answerOnDemand(req, String(b.id)); } catch (e) { return fail((e as Error).message, 500); } }
+    return fail("Admin sign-in needed.", 401);
+  }
   const admin = await isMainAdmin(req);
   const job = !admin && (await isDraftJob(req));
   if (!admin && !job) return fail("Admin sign-in needed.", 401);
@@ -153,8 +200,7 @@ Deno.serve(async (req) => {
       let drafted = 0, unsure = 0; const errors: string[] = [];
       for (const q of rows) {
         if (used >= DAILY_LIMIT) break;
-        const parts = Array.isArray(q.parts) ? q.parts.map((p: any) => `(${p.label ?? ""}) ${p.text ?? ""}`).join("\n") : "";
-        const prompt = `<question subject="${clip(q.subject, 60)}" exam="${clip(q.exam_type, 20)} ${clip(q.year, 6)}" paper="${clip(q.kind, 12)}" number="${clip(q.number, 10)}">\n${clip(q.question, 6000)}\n${clip(parts, 4000)}\n</question>`;
+        const prompt = promptFor(q);
         try {
           const out = await gemini(SYSTEM, prompt, SCHEMA);
           used++;

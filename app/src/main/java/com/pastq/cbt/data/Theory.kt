@@ -72,7 +72,26 @@ fun examTypeLabel(t: String): String = when (t.lowercase()) {
  * Loads theory and practical questions from Supabase and keeps a copy on the phone, so a question list that was
  * opened once still works offline. Read-only: the app never writes to this table (answers are reviewed on the web admin screen).
  */
+/** Reply of the pastq-theory "answer" action: the stored answer, or one drafted just now; [pending] when none could be made yet. */
+@Serializable
+data class TheoryAsk(val answer: String = "", val answer_status: String = "", val pending: Boolean = false, val reason: String = "")
+
 object TheoryApi {
+    private val askJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true; coerceInputValues = true; isLenient = true }
+
+    /** Asks the server for the answer of a question that has none in the list. It drafts one (AI, marked as a draft) and saves it
+     *  for everybody; null when the server could not be reached. */
+    suspend fun ask(id: String): TheoryAsk? = withContext(Dispatchers.IO) {
+        runCatching {
+            val key = com.pastq.cbt.BuildConfig.SUPABASE_KEY
+            val body = kotlinx.serialization.json.buildJsonObject {
+                put("action", kotlinx.serialization.json.JsonPrimitive("answer"))
+                put("id", kotlinx.serialization.json.JsonPrimitive(id))
+            }
+            askJson.decodeFromJsonElement(TheoryAsk.serializer(), CloudApi.service.theoryCall(key, "Bearer $key", null, body))
+        }.getOrNull()
+    }
+
     private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true; isLenient = true }
     private val listSerializer = ListSerializer(TheoryRow.serializer())
     private const val PAGE = 1000

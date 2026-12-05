@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -224,9 +225,14 @@ fun TheoryScreen(onBack: () -> Unit) {
 
 @Composable
 private fun TheoryQuestion(list: List<TheoryRow>, pos: Int, onPos: (Int) -> Unit, onBack: () -> Unit, title: String) {
-    val q = list[pos]
+    val base = list[pos]
     // The answer is hidden again whenever the student moves to another question.
-    var shown by remember(q.id) { mutableStateOf(false) }
+    var shown by remember(base.id) { mutableStateOf(false) }
+    // A question without an answer gets one drafted on the server when the student taps Show answer (see TheoryApi.ask).
+    var asked by remember(base.id) { mutableStateOf<com.pastq.cbt.data.TheoryAsk?>(null) }
+    var asking by remember(base.id) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val q = asked?.takeIf { it.answer.isNotBlank() }?.let { base.copy(answer = it.answer, answer_status = it.answer_status) } ?: base
     val parts = remember(q.id) { q.partList() }
     val uriHandler = LocalUriHandler.current
     Scaffold(
@@ -234,7 +240,13 @@ private fun TheoryQuestion(list: List<TheoryRow>, pos: Int, onPos: (Int) -> Unit
         bottomBar = {
             BottomActionBar {
                 if (shown) OutlinedButton(onClick = { shown = false }, modifier = Modifier.fillMaxWidth()) { Text("Hide answer") }
-                else Button(onClick = { shown = true }, modifier = Modifier.fillMaxWidth()) { Text("Show answer") }
+                else Button(onClick = {
+                    shown = true
+                    if (!base.hasAnswer() && base.image.isBlank() && asked == null && !asking) {
+                        asking = true
+                        scope.launch { asked = TheoryApi.ask(base.id) ?: com.pastq.cbt.data.TheoryAsk(pending = true, reason = "offline"); asking = false }
+                    }
+                }, modifier = Modifier.fillMaxWidth()) { Text("Show answer") }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     OutlinedButton(onClick = { onPos(pos - 1) }, enabled = pos > 0, modifier = Modifier.weight(1f)) { Text("Previous") }
                     OutlinedButton(onClick = { onPos(pos + 1) }, enabled = pos < list.lastIndex, modifier = Modifier.weight(1f)) { Text("Next") }
@@ -294,9 +306,18 @@ private fun TheoryQuestion(list: List<TheoryRow>, pos: Int, onPos: (Int) -> Unit
                         }
                     }
                     QuestionImage(q.answer_image)
+                } else if (asking) {
+                    Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+                        Text("Preparing an answer… this can take a few seconds.")
+                    }
                 } else if (!q.hasAnswer()) {
                     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
-                        Text("No model answer has been added for this question yet.", Modifier.padding(10.dp))
+                        Text(
+                            if (asked?.pending == true && asked?.reason != "picture") "The answer isn't ready yet. Please try again a little later."
+                            else "No model answer has been added for this question yet.",
+                            Modifier.padding(10.dp),
+                        )
                     }
                 }
             }
