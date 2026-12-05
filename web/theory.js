@@ -27,7 +27,23 @@ const T = {
   subject: '', kind: '', types: new Set(), year: '',
   rows: {},        // subject -> full rows, loaded when a subject is opened
   list: [], i: 0, shown: false,
+  asking: '', askMsg: '',   // id of the question whose answer is being drafted on the server; a note when none could be made
 };
+
+// A question with no answer gets one drafted on the server when the student taps "Show answer"; it is saved there for everybody.
+async function theoryAsk(q) {
+  if (!q || hasAnswer(q) || filled(q.image) || T.asking === q.id) return;
+  T.asking = q.id; T.askMsg = '';
+  let d = null;
+  try {
+    const res = await fetch(THEORY_FN, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: THEORY_KEY, Authorization: 'Bearer ' + THEORY_KEY }, body: JSON.stringify({ action: 'answer', id: q.id }) });
+    d = await res.json();
+  } catch (e) { d = null; }
+  if (d && d.answer) { q.answer = d.answer; q.answer_status = d.answer_status || 'ai_draft'; }
+  else T.askMsg = d && d.reason === 'picture' ? '' : "The answer isn't ready yet. Please try again a little later.";
+  if (T.asking === q.id) T.asking = '';
+  route(true);
+}
 
 /* ---------- data ---------- */
 async function theoryGet(query) {
@@ -139,7 +155,8 @@ function theoryQuestionView() {
     .map((u) => `<img class="qimg" src="${esc(u)}" alt="Figure from the marking scheme" loading="lazy" referrerpolicy="no-referrer">`).join('') : '';
   const draft = q.answer_status === 'ai_draft' ? `<div class="note warn small">AI-drafted answer, not yet checked by a teacher. Compare it with your textbook or teacher.</div>` : '';
   const overall = T.shown && filled(q.answer) ? `${draft}<div class="note ${q.answer_status === 'ai_draft' ? 'info' : 'good'}"><b>${parts.length ? 'Model answer' : 'Answer'}</b><br>${rich(q.answer)}</div>` : '';
-  const none = T.shown && !answered ? `<div class="note warn">No model answer has been added for this question yet.</div>` : '';
+  const none = T.shown && !answered ? (T.asking === q.id ? `<div class="note info">Preparing an answer… this can take a few seconds.</div>`
+    : `<div class="note warn">${esc(T.askMsg || 'No model answer has been added for this question yet.')}</div>`) : '';
   const link = /^https:\/\//.test(q.source_url || '') ? `<a href="${esc(q.source_url)}" target="_blank" rel="noopener noreferrer">${esc(q.source || q.source_url)}</a>` : esc(q.source || '');
   const last = T.i === T.list.length - 1;
   return `${bar(T.subject, '#/theory/list')}<div class="page">
@@ -202,10 +219,10 @@ const THEORY_ACTIONS = {
       .then(() => { T.list = theoryList(); T.i = 0; T.shown = false; go('#/theory/list'); })
       .catch((e) => { alert(e.message + '\nCheck your internet connection and try again.'); route(true); });
   },
-  tOpen: (el) => { T.i = Number(el.dataset.v); T.shown = false; go('#/theory/q'); },
-  tPrev: () => { T.i = Math.max(0, T.i - 1); T.shown = false; route(); },
-  tNext: () => { T.i = Math.min(T.list.length - 1, T.i + 1); T.shown = false; route(); },
-  tReveal: () => { T.shown = !T.shown; route(true); },
+  tOpen: (el) => { T.i = Number(el.dataset.v); T.shown = false; T.askMsg = ''; go('#/theory/q'); },
+  tPrev: () => { T.i = Math.max(0, T.i - 1); T.shown = false; T.askMsg = ''; route(); },
+  tNext: () => { T.i = Math.min(T.list.length - 1, T.i + 1); T.shown = false; T.askMsg = ''; route(); },
+  tReveal: () => { T.shown = !T.shown; if (T.shown) theoryAsk(T.list[T.i]); T.askMsg = T.shown ? T.askMsg : ''; route(true); },
   tDraft: async () => {
     TA.busy = true; TA.error = ''; TA.msg = ''; route(true);
     try {

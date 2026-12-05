@@ -162,3 +162,8 @@ cross-checked against it). Official answers are preferred over AI drafts; the AI
 - Theory/practical table after the merge: 10,513 questions, 5,414 with WAEC's expected answer, 1,132 AI drafts, 3,967 still without an answer
   (the `pastq-theory` drafting job keeps filling those from the Gemini free quota).
 - Not on WAEC's site: objective papers (no cross-check possible), subjects outside the app's list, and sessions before 2008.
+
+## Answers drafted on demand (2026-12-05)
+- "Show answer" on a theory/practical question with no answer calls `pastq-theory` action `answer` (open to students, no sign-in). The server returns the stored answer, or drafts one (answer_status `ai_draft`, shown with the usual warning), saves it for everybody and returns it. Questions with a picture are not drafted (the AI cannot see it).
+- Limits: 12 requests per person per hour (hashed IP in `pastq_theory_asks`), and the last 150 of the 700 daily AI calls stay for the scheduled drafting and the answer checker. When a limit is hit the app says the answer isn't ready yet.
+- Saving only fills a row that is still empty, so a confirmed answer is never overwritten and two students asking at once cost one call. The admin "Theory answers" screen lists these drafts like the others; WAEC's answer replaces a draft when it is merged.
