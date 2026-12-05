@@ -1,0 +1,29 @@
+name: Recheck pictures of WAEC questions
+# Re-opens the WAEC page of every library question that mentions a figure but has no picture, and lists the pictures on the page.
+# Slow on purpose (one request every few seconds). Result: waec-images/recheck-<run>.json on the `collected` branch. Writes nothing to the library.
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  recheck:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install requests beautifulsoup4
+      - run: python tools/recheck_waec_images.py
+      - name: Save on the data branch
+        if: always()
+        run: |
+          set -e
+          test -f out/recheck.json || exit 0
+          cp out/recheck.json /tmp/recheck.json
+          git config user.name "collector"; git config user.email "collector@users.noreply.github.com"
+          git fetch origin collected
+          git checkout -B collected origin/collected
+          mkdir -p waec-images
+          cp /tmp/recheck.json "waec-images/recheck-${{ github.run_id }}.json"
+          git add waec-images
+          git commit -m "Picture recheck run ${{ github.run_id }}"
+          git push origin collected
