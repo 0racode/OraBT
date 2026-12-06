@@ -181,3 +181,5 @@ Practice and Theory & practical can now be worked one syllabus topic at a time.
 - Web: topic picker with per-topic progress (right/tried for objective, reviewed for theory), "Not tried yet / Got it wrong" filter, a Next topic
   button, progress saved on the device. `tools/build_web_bank.py` includes `topic` (falls back if the column is missing).
 - Not done: the Android app (needs a Room migration, a refreshed bundled `questions.json` and the same screens).
+
+- Topic search box and deep links (2026-12-06): `#/practice?subject=biology&topic=basic-ecological-concepts` (also `#/theory?...`) opens a topic directly; "Copy link to this topic" builds it. Same style as MySchool's `?topic=` links.

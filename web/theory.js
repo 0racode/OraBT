@@ -220,7 +220,7 @@ function theoryRoute(h) {
 
 const THEORY_ACTIONS = {
   tRetry: () => { T.state = 'idle'; route(true); },
-  tSubject: (el) => { Object.assign(T, { subject: el.dataset.v, kind: '', types: new Set(), year: '', topic: '' }); route(true); },
+  tSubject: (el) => { TQ = ''; Object.assign(T, { subject: el.dataset.v, kind: '', types: new Set(), year: '', topic: '' }); route(true); },
   tTopic: (el) => { T.topic = el.dataset.v; route(true); },
   tKind: (el) => { T.kind = el.dataset.v; route(true); },
   tType: (el) => { const v = el.dataset.v; if (v === '') T.types.clear(); else toggle(T.types, v); route(true); },

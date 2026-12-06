@@ -142,7 +142,39 @@ function topicPicker(subject, stats, current, act, allLabel, allCount, progressW
     const sub = c ? `${c.n} question${c.n === 1 ? '' : 's'}${c.tried ? ` · ${progressWord === 'reviewed' ? `${c.right} reviewed` : `${c.right}/${c.tried} right`}` : ''}` : `${allCount} question${allCount === 1 ? '' : 's'}`;
     return `<button class="topic" data-act="${act}" data-v="${esc(v)}" aria-pressed="${current === v}"><b>${esc(title)}</b><span>${esc(sub)}</span>${c ? `<i class="tbar"><i style="width:${pctDone}%"></i></i>` : ''}</button>`;
   };
-  return `<h2>Topic</h2><div class="topics">${row('', allLabel, null)}${names.map((t) => row(t, t, stats.get(t))).join('')}</div>`;
+  const path = act === 'tTopic' ? '#/theory' : '#/practice';
+  const search = names.length > 6 ? `<input class="text" type="search" data-tsearch placeholder="Search ${names.length} topics" value="${esc(TQ)}" aria-label="Search topics" autocomplete="off">` : '';
+  const link = current ? `<button class="ghost small" data-act="copyTopicLink" data-path="${path}" data-subject="${esc(subject)}" data-v="${esc(current)}">Copy link to this topic</button>` : '';
+  return `<h2>Topic</h2>${search}<div class="topics">${row('', allLabel, null)}${names.map((t) => row(t, t, stats.get(t))).join('')}<p class="muted small" id="tnone" hidden>No topic matches your search.</p></div>${link}`;
+}
+let TQ = ''; // topic search text
+const slug = (s) => String(s || '').toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+/** Hide topics that do not match the search box (done in place so typing keeps its focus). */
+function applyTopicSearch() {
+  const words = TQ.toLowerCase().split(/\s+/).filter(Boolean);
+  let shown = 0;
+  document.querySelectorAll('.topics .topic').forEach((b) => {
+    if (!b.dataset.v) return; // the "All topics" row stays
+    const hit = words.every((w) => b.dataset.v.toLowerCase().includes(w));
+    b.hidden = !hit; if (hit) shown++;
+  });
+  const none = document.getElementById('tnone');
+  if (none) none.hidden = shown > 0 || !words.length;
+}
+/** #/practice?subject=biology&topic=basic-ecological-concepts (and #/theory?...) opens that topic directly. */
+function applyDeepLink(h) {
+  const i = h.indexOf('?');
+  if (i < 0 || !/^#\/(practice|theory)\?/.test(h)) return h;
+  const path = h.slice(0, i), qp = new URLSearchParams(h.slice(i + 1));
+  const subj = SUBJECTS.find((x) => slug(x.name) === slug(qp.get('subject')));
+  if (subj) {
+    const topic = [...topicStats(subj.name).keys()].find((t) => slug(t) === slug(qp.get('topic'))) || '';
+    if (path === '#/practice') Object.assign(S.practice, { subject: subj.name, types: new Set(), year: '', topic, show: 'all' });
+    else if (typeof T !== 'undefined') Object.assign(T, { subject: subj.name, kind: '', types: new Set(), year: '', topic });
+    TQ = '';
+  }
+  history.replaceState(null, '', location.pathname + location.search + path);
+  return path;
 }
 
 async function loadData() {
@@ -530,7 +562,7 @@ function pastResults() {
 
 /* ---------- routing and events ---------- */
 function route(keep) {
-  const h = location.hash || '#/';
+  const h = applyDeepLink(location.hash || '#/');
   const y = window.scrollY;
   stopTimer();
   closeModal();
@@ -556,6 +588,7 @@ function route(keep) {
   $app.innerHTML = html;
   window.scrollTo(0, keep === true ? y : 0);
   centerCurrent();
+  applyTopicSearch();
 }
 function refreshExamSetupFooter() { // update summary/button without losing focus in the number inputs
   const tmp = document.createElement('div');
@@ -571,7 +604,11 @@ const ACTIONS = {
   closeModal,
   hideTip: () => { store.set('hideTip', true); route(true); },
   /* practice */
-  pSubject: (el) => { Object.assign(S.practice, { subject: el.dataset.v, types: new Set(), year: '', topic: '', show: 'all' }); route(true); },
+  copyTopicLink: (el) => {
+    const u = location.origin + location.pathname + el.dataset.path + '?subject=' + slug(el.dataset.subject) + '&topic=' + slug(el.dataset.v);
+    (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(() => { el.textContent = 'Link copied'; }, () => prompt('Copy this link', u));
+  },
+  pSubject: (el) => { TQ = ''; Object.assign(S.practice, { subject: el.dataset.v, types: new Set(), year: '', topic: '', show: 'all' }); route(true); },
   pTopic: (el) => { S.practice.topic = el.dataset.v; route(true); },
   pShow: (el) => { S.practice.show = el.dataset.v; route(true); },
   pNextTopic: (el) => { const p = S.practice; p.topic = el.dataset.v; p.show = 'all'; p.list = shuffle(practiceList()); p.i = 0; p.picked = {}; go('#/practice/run'); },
@@ -635,6 +672,7 @@ document.addEventListener('change', (ev) => {
 });
 document.addEventListener('input', (ev) => {
   const el = ev.target;
+  if (el.dataset && 'tsearch' in el.dataset) { TQ = el.value; applyTopicSearch(); return; }
   if (el.dataset && el.dataset.input) {
     S.setup[el.dataset.input] = el.value;
     refreshExamSetupFooter();
