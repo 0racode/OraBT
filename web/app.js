@@ -93,6 +93,58 @@ let DATA = [];
 const BY_ID = new Map();
 let SUBJECTS = []; // [{name, count}]
 
+/* ---------- topics and progress (topic-by-topic study) ---------- */
+const TOPICS_URL = 'https://wyzswbklytklzbcmihsh.supabase.co/rest/v1/pastq_topics?select=subject,topic,sort&order=subject,sort';
+const TOPICS_KEY = 'sb_publishable_E21JIx3tbNTX9K3bhR6Ieg_fZRL1xqj'; // public, read-only (same key as the apps)
+let TOPIC_ORDER = store.get('topicOrder', {}); // subject -> topic names in syllabus order
+let PROG = store.get('qprog', {});             // question id -> 1 (last answer right) or 0 (last answer wrong)
+function loadTopicOrder() {
+  fetch(TOPICS_URL, { headers: { apikey: TOPICS_KEY } })
+    .then((r) => (r.ok ? r.json() : Promise.reject(new Error('topics'))))
+    .then((rows) => {
+      const m = {};
+      for (const r of rows) { if (!m[r.subject]) m[r.subject] = []; m[r.subject].push(r.topic); }
+      TOPIC_ORDER = m; store.set('topicOrder', m);
+      if (/^#\/(practice|theory)/.test(location.hash)) route(true);
+    }).catch(() => { /* keep the saved order, or alphabetical */ });
+}
+/** Topics that have questions, in syllabus order ('Other' last). present = Set of topic names. */
+function orderedTopics(subject, present) {
+  const out = (TOPIC_ORDER[subject] || []).filter((t) => present.has(t));
+  for (const t of [...present].sort()) if (t !== 'Other' && !out.includes(t)) out.push(t);
+  if (present.has('Other')) out.push('Other');
+  return out;
+}
+const topicOf = (q) => q.topic || '';
+/** Per-topic numbers for one subject: {n, tried, right}. Empty map when the subject has no topic list. */
+function topicStats(subject) {
+  const m = new Map();
+  for (const q of DATA) {
+    if (q.subject !== subject || !q.topic) continue;
+    const c = m.get(q.topic) || { n: 0, tried: 0, right: 0 };
+    c.n++;
+    if (PROG[q.id] !== undefined) { c.tried++; if (PROG[q.id] === 1) c.right++; }
+    m.set(q.topic, c);
+  }
+  return m;
+}
+function recordAnswer(q, right) {
+  PROG[q.id] = right ? 1 : 0;
+  store.set('qprog', PROG);
+}
+const SHOW_LABELS = { all: 'All', new: 'Not tried yet', missed: 'Got it wrong' };
+/** The topic list shown in practice and in the theory screen: name, size, progress bar. */
+function topicPicker(subject, stats, current, act, allLabel, allCount, progressWord) {
+  const names = orderedTopics(subject, new Set(stats.keys()));
+  if (!names.length) return '';
+  const row = (v, title, c) => {
+    const pctDone = c && c.n ? Math.round((c.right / c.n) * 100) : 0;
+    const sub = c ? `${c.n} question${c.n === 1 ? '' : 's'}${c.tried ? ` · ${progressWord === 'reviewed' ? `${c.right} reviewed` : `${c.right}/${c.tried} right`}` : ''}` : `${allCount} question${allCount === 1 ? '' : 's'}`;
+    return `<button class="topic" data-act="${act}" data-v="${esc(v)}" aria-pressed="${current === v}"><b>${esc(title)}</b><span>${esc(sub)}</span>${c ? `<i class="tbar"><i style="width:${pctDone}%"></i></i>` : ''}</button>`;
+  };
+  return `<h2>Topic</h2><div class="topics">${row('', allLabel, null)}${names.map((t) => row(t, t, stats.get(t))).join('')}</div>`;
+}
+
 async function loadData() {
   const res = await fetch('questions.json');
   if (!res.ok) throw new Error('Could not load the question bank (HTTP ' + res.status + ')');
@@ -104,6 +156,7 @@ async function loadData() {
     counts.set(q.subject, (counts.get(q.subject) || 0) + 1);
   }
   SUBJECTS = [...counts].map(([name, count]) => ({ name, count })).sort((a, b) => a.name.localeCompare(b.name));
+  loadTopicOrder();
 }
 const subjectQs = (subject, types) => DATA.filter((q) => q.subject === subject && (!types || types.size === 0 || types.has(q.type)));
 const typesFor = (subject) => [...new Set(DATA.filter((q) => q.subject === subject && q.type).map((q) => q.type))].sort();
@@ -118,7 +171,7 @@ const isRight = (q, picked) => picked && picked === String(q.answer || '').trim(
 
 /* ---------- state ---------- */
 const S = {
-  practice: { subject: '', types: new Set(), year: '', list: [], i: 0, picked: {} },
+  practice: { subject: '', types: new Set(), year: '', topic: '', show: 'all', list: [], i: 0, picked: {} },
   setup: { utme: true, chosen: new Set(), per: 20, types: new Set(), h: 2, m: 0 },
   exam: store.get('exam', null), // in-progress exam, survives a page refresh
   outcome: null,
@@ -188,10 +241,14 @@ function practiceSetup() {
   const types = p.subject ? typesFor(p.subject) : [];
   const years = p.subject ? yearsFor(p.subject) : [];
   const n = p.subject ? practiceList().length : 0;
+  const stats = p.subject ? topicStats(p.subject) : new Map();
+  const total = p.subject ? (SUBJECTS.find((x) => x.name === p.subject) || { count: 0 }).count : 0;
   return `${bar('Practice', '#/')}<div class="page">
     <h2 style="margin-top:0">Subject</h2>
     <div class="subjlist">${SUBJECTS.map((s) =>
       `<button class="chip" data-act="pSubject" data-v="${esc(s.name)}" aria-pressed="${p.subject === s.name}">${esc(s.name)}<small>${s.count} questions</small></button>`).join('')}</div>
+    ${p.subject ? topicPicker(p.subject, stats, p.topic, 'pTopic', 'All topics', total, 'right') : ''}
+    ${p.subject && stats.size ? `<h2>Show</h2>${chips(Object.entries(SHOW_LABELS).map(([v, t]) => ({ v, t })), (v) => p.show === v, 'pShow')}` : ''}
     ${p.subject ? `<h2>Exam type</h2>
       ${chips([{ v: '', t: 'Any' }, ...types.map((t) => ({ v: t, t: typeLabel(t) }))], (v) => (v === '' ? p.types.size === 0 : p.types.has(v)), 'pType')}
       <h2>Year</h2>
@@ -202,7 +259,10 @@ function practiceSetup() {
 }
 const practiceList = () => {
   const p = S.practice;
-  return subjectQs(p.subject, p.types).filter((q) => !p.year || q.year === p.year);
+  return subjectQs(p.subject, p.types)
+    .filter((q) => !p.year || q.year === p.year)
+    .filter((q) => !p.topic || topicOf(q) === p.topic)
+    .filter((q) => p.show === 'new' ? PROG[q.id] === undefined : p.show === 'missed' ? PROG[q.id] === 0 : true);
 };
 function practiceRun() {
   const p = S.practice;
@@ -222,6 +282,7 @@ function practiceRun() {
   return `${bar(S.practice.subject, '#/practice')}<div class="page">
     <div class="progress"><i style="width:${pct(p.i + 1, p.list.length)}%"></i></div>
     <div class="qmeta"><span>Question ${p.i + 1} of ${p.list.length}</span><span>${[typeLabel(q.type), q.year].filter(Boolean).join(' · ')}</span></div>
+    ${q.topic ? `<p class="muted small" style="margin:.1rem 0 .4rem">Topic: ${esc(q.topic)}</p>` : ''}
     ${q.section && q.section.trim() ? `<div class="section">${rich(q.section)}</div>` : ''}
     <div class="qtext">${rich(q.question)}</div>${picsHtml(q)}${opts}${feedback}
   </div>
@@ -230,6 +291,14 @@ function practiceRun() {
     ${last ? `<button class="primary grow" data-act="pFinish">Finish</button>` : `<button class="primary grow" data-act="pNext">Next</button>`}
   </div></div>`;
 }
+function nextTopicName() {
+  const p = S.practice;
+  if (!p.topic) return '';
+  const names = orderedTopics(p.subject, new Set(topicStats(p.subject).keys()));
+  const i = names.indexOf(p.topic);
+  return i >= 0 && i < names.length - 1 ? names[i + 1] : '';
+}
+const nextTopicButton = () => { const t = nextTopicName(); return t ? `<button class="primary full" data-act="pNextTopic" data-v="${esc(t)}">Next topic: ${esc(t)}</button>` : ''; };
 function practiceDone() {
   const p = S.practice;
   const answered = Object.keys(p.picked).length;
@@ -237,7 +306,8 @@ function practiceDone() {
   return `${bar('Practice finished', '#/practice')}<div class="page"><div class="card score">
     <div class="big">${correct} / ${answered}</div><p class="muted">correct out of ${answered} answered (${p.list.length} questions in this set)</p>
     <p>${pct(correct, answered)}%</p></div>
-    <button class="primary full" data-act="pStart">Practise again</button>
+    ${nextTopicButton()}
+    <button class="${nextTopicName() ? '' : 'primary '}full" data-act="pStart"${nextTopicName() ? ' style="margin-top:.5rem"' : ''}>Practise again</button>
     <button class="full" style="margin-top:.5rem" data-act="go" data-to="#/">Home</button></div>`;
 }
 
@@ -501,10 +571,13 @@ const ACTIONS = {
   closeModal,
   hideTip: () => { store.set('hideTip', true); route(true); },
   /* practice */
-  pSubject: (el) => { Object.assign(S.practice, { subject: el.dataset.v, types: new Set(), year: '' }); route(true); },
+  pSubject: (el) => { Object.assign(S.practice, { subject: el.dataset.v, types: new Set(), year: '', topic: '', show: 'all' }); route(true); },
+  pTopic: (el) => { S.practice.topic = el.dataset.v; route(true); },
+  pShow: (el) => { S.practice.show = el.dataset.v; route(true); },
+  pNextTopic: (el) => { const p = S.practice; p.topic = el.dataset.v; p.show = 'all'; p.list = shuffle(practiceList()); p.i = 0; p.picked = {}; go('#/practice/run'); },
   pType: (el) => { const v = el.dataset.v; if (v === '') S.practice.types.clear(); else toggle(S.practice.types, v); route(true); },
   pStart: () => { const p = S.practice; p.list = shuffle(practiceList()); p.i = 0; p.picked = {}; go('#/practice/run'); },
-  pPick: (el) => { const p = S.practice; if (!p.picked[p.i]) p.picked[p.i] = el.dataset.v; route(true); },
+  pPick: (el) => { const p = S.practice; if (!p.picked[p.i]) { p.picked[p.i] = el.dataset.v; recordAnswer(p.list[p.i], isRight(p.list[p.i], el.dataset.v)); } route(true); },
   pPrev: () => { S.practice.i = Math.max(0, S.practice.i - 1); route(); },
   pNext: () => { S.practice.i = Math.min(S.practice.list.length - 1, S.practice.i + 1); route(); },
   pFinish: () => go('#/practice/done'),

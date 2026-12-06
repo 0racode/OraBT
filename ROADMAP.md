@@ -167,3 +167,17 @@ cross-checked against it). Official answers are preferred over AI drafts; the AI
 - "Show answer" on a theory/practical question with no answer calls `pastq-theory` action `answer` (open to students, no sign-in). The server returns the stored answer, or drafts one (answer_status `ai_draft`, shown with the usual warning), saves it for everybody and returns it. Questions with a picture are not drafted (the AI cannot see it).
 - Limits: 12 requests per person per hour (hashed IP in `pastq_theory_asks`), and the last 150 of the 700 daily AI calls stay for the scheduled drafting and the answer checker. When a limit is hit the app says the answer isn't ready yet.
 - Saving only fills a row that is still empty, so a confirmed answer is never overwritten and two students asking at once cost one call. The admin "Theory answers" screen lists these drafts like the others; WAEC's answer replaces a draft when it is merged.
+
+## Topic-by-topic study (2026-12-06)
+Practice and Theory & practical can now be worked one syllabus topic at a time.
+- Database (migrations `20261206_pastq_topics.sql` and `..._rules.sql`, already applied): `topic` on `pastq_questions` and `pastq_theory`,
+  the topic list per subject in `pastq_topics` (public read), `pastq_assign_topics(p_all, p_subject)` and `pastq_set_topics(items)` (service role only).
+- Rules live in `tools/topics.py` (15 subjects, 168 topics: Mathematics, English, Physics, Chemistry, Biology, Economics, Government, Commerce,
+  Accounting, Geography, Civic Education, Agricultural Science, CRS, Literature, Computer Studies). Edit there, run `python3 tools/topics.py`,
+  apply the generated SQL, then `select pastq_assign_topics(true);`.
+- The assignment is keyword based, a first pass: 8-39% of objective questions per subject land in "Other" (Civic Education, Literature and
+  Computer Studies are the weakest) and a few are filed under a neighbouring topic. Fix single questions with `pastq_set_topics`; an AI pass
+  over the "Other" rows is the natural next step. Subjects not listed have no topic list and show "All questions" only.
+- Web: topic picker with per-topic progress (right/tried for objective, reviewed for theory), "Not tried yet / Got it wrong" filter, a Next topic
+  button, progress saved on the device. `tools/build_web_bank.py` includes `topic` (falls back if the column is missing).
+- Not done: the Android app (needs a Room migration, a refreshed bundled `questions.json` and the same screens).

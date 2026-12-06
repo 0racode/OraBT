@@ -21,10 +21,11 @@ async function theoryAdmin(body) { // main admin only; the token comes from the 
 }
 const TA = { status: null, drafts: [], busy: false, msg: '', error: '' };
 
+let TDONE = store.get('theoryDone', {}); // ids of questions whose answer the student has opened
 const T = {
   state: 'idle',   // idle | loading | ready | error  (the light index of every theory question)
   index: [], error: '', offline: false,
-  subject: '', kind: '', types: new Set(), year: '',
+  subject: '', kind: '', types: new Set(), year: '', topic: '',
   rows: {},        // subject -> full rows, loaded when a subject is opened
   list: [], i: 0, shown: false,
   asking: '', askMsg: '',   // id of the question whose answer is being drafted on the server; a note when none could be made
@@ -61,7 +62,7 @@ async function theoryGet(query) {
 function theoryLoadIndex() {
   if (T.state === 'loading' || T.state === 'ready') return;
   T.state = 'loading';
-  theoryGet('select=id,subject,exam_type,year,kind&order=id.asc')
+  theoryGet('select=id,subject,exam_type,year,kind,topic&order=id.asc')
     .then((rows) => { T.index = rows; T.state = 'ready'; T.offline = false; store.set('theoryIndex', rows); })
     .catch((e) => {
       const cached = store.get('theoryIndex', null);
@@ -87,7 +88,7 @@ async function theoryLoadRows(subject) {
   return rows;
 }
 
-const theoryMatches = (r) => (!T.kind || r.kind === T.kind) && (T.types.size === 0 || T.types.has(r.exam_type)) && (!T.year || r.year === T.year);
+const theoryMatches = (r) => (!T.topic || (r.topic || '') === T.topic) && (!T.kind || r.kind === T.kind) && (T.types.size === 0 || T.types.has(r.exam_type)) && (!T.year || r.year === T.year);
 const theoryList = () => (T.rows[T.subject] || []).filter(theoryMatches);
 const plain = (s) => decodeEntities(String(s || '')).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
 const partsOf = (q) => (Array.isArray(q.parts) ? q.parts : []).map((p) => (typeof p === 'string' ? { text: p } : p || {}));
@@ -116,6 +117,13 @@ function theorySetup() {
   const types = [...new Set(inSubj.map((r) => r.exam_type).filter(Boolean))].sort();
   const years = [...new Set(inSubj.map((r) => r.year).filter(Boolean))].sort().reverse();
   const n = inSubj.filter(theoryMatches).length;
+  const tstats = new Map();
+  for (const r of inSubj) {
+    if (!r.topic) continue;
+    const c = tstats.get(r.topic) || { n: 0, tried: 0, right: 0 };
+    c.n++; if (TDONE[r.id]) { c.tried++; c.right++; }
+    tstats.set(r.topic, c);
+  }
   return `${head}<div class="page">
     ${typeof L !== 'undefined' && L.admin ? `<button class="tile" data-act="go" data-to="#/theory/admin"><b>Admin: answers</b><span>Draft and confirm model answers</span></button>` : ''}
     <p class="muted small">Work the question on paper first, then check the answer here. Nothing is marked or saved.${T.offline ? ' You are offline, so this is the list from your last visit.' : ''}</p>
@@ -123,6 +131,7 @@ function theorySetup() {
     <div class="subjlist">${subjects.map(([name, c]) =>
       `<button class="chip" data-act="tSubject" data-v="${esc(name)}" aria-pressed="${T.subject === name}">${esc(name)}<small>${c} question${c === 1 ? '' : 's'}</small></button>`).join('')}</div>
     ${T.subject ? `
+      ${topicPicker(T.subject, tstats, T.topic, 'tTopic', 'All topics', inSubj.length, 'reviewed')}
       ${kinds.length > 1 ? `<h2>Paper</h2>${chips([{ v: '', t: 'Any' }, ...kinds.map((k) => ({ v: k, t: kindLabel(k) }))], (v) => T.kind === v, 'tKind')}` : ''}
       ${types.length ? `<h2>Exam type</h2>${chips([{ v: '', t: 'Any' }, ...types.map((t) => ({ v: t, t: typeLabel(t) }))], (v) => (v === '' ? T.types.size === 0 : T.types.has(v)), 'tType')}` : ''}
       ${years.length ? `<h2>Year</h2><select data-change="tYear" aria-label="Year"><option value="">Any year</option>${years.map((y) => `<option value="${esc(y)}"${T.year === y ? ' selected' : ''}>${esc(y)}</option>`).join('')}</select>` : ''}` : ''}
@@ -161,6 +170,7 @@ function theoryQuestionView() {
   const last = T.i === T.list.length - 1;
   return `${bar(T.subject, '#/theory/list')}<div class="page">
     <div class="qmeta"><span>${T.i + 1} of ${T.list.length}</span><span>${esc(metaOf(q))}</span></div>
+    ${q.topic ? `<p class="muted small" style="margin:.1rem 0 .4rem">Topic: ${esc(q.topic)}</p>` : ''}
     ${specs}
     ${filled(q.question) ? `<div class="qtext">${rich(q.question)}</div>` : ''}
     ${imgs.map((u) => `<img class="qimg" src="${esc(u)}" alt="Diagram for this question" loading="lazy" referrerpolicy="no-referrer">`).join('')}
@@ -210,7 +220,8 @@ function theoryRoute(h) {
 
 const THEORY_ACTIONS = {
   tRetry: () => { T.state = 'idle'; route(true); },
-  tSubject: (el) => { Object.assign(T, { subject: el.dataset.v, kind: '', types: new Set(), year: '' }); route(true); },
+  tSubject: (el) => { Object.assign(T, { subject: el.dataset.v, kind: '', types: new Set(), year: '', topic: '' }); route(true); },
+  tTopic: (el) => { T.topic = el.dataset.v; route(true); },
   tKind: (el) => { T.kind = el.dataset.v; route(true); },
   tType: (el) => { const v = el.dataset.v; if (v === '') T.types.clear(); else toggle(T.types, v); route(true); },
   tStart: (el) => {
@@ -222,7 +233,7 @@ const THEORY_ACTIONS = {
   tOpen: (el) => { T.i = Number(el.dataset.v); T.shown = false; T.askMsg = ''; go('#/theory/q'); },
   tPrev: () => { T.i = Math.max(0, T.i - 1); T.shown = false; T.askMsg = ''; route(); },
   tNext: () => { T.i = Math.min(T.list.length - 1, T.i + 1); T.shown = false; T.askMsg = ''; route(); },
-  tReveal: () => { T.shown = !T.shown; if (T.shown) theoryAsk(T.list[T.i]); T.askMsg = T.shown ? T.askMsg : ''; route(true); },
+  tReveal: () => { T.shown = !T.shown; if (T.shown) { TDONE[T.list[T.i].id] = 1; store.set('theoryDone', TDONE); theoryAsk(T.list[T.i]); } T.askMsg = T.shown ? T.askMsg : ''; route(true); },
   tDraft: async () => {
     TA.busy = true; TA.error = ''; TA.msg = ''; route(true);
     try {

@@ -16,20 +16,28 @@ import collections, json, os, sys, time, urllib.error, urllib.request
 
 BASE = "https://wyzswbklytklzbcmihsh.supabase.co/rest/v1/pastq_questions"
 KEY = "sb_publishable_E21JIx3tbNTX9K3bhR6Ieg_fZRL1xqj"  # public, read-only (same key as the apps)
-FIELDS = ["id", "subject", "question", "a", "b", "c", "d", "e", "answer", "section", "solution", "type", "year", "image"]
-OPTIONAL = {"e", "section", "solution", "image"}
+FIELDS = ["id", "subject", "question", "a", "b", "c", "d", "e", "answer", "section", "solution", "type", "year", "image", "topic"]
+OPTIONAL = {"e", "section", "solution", "image", "topic"}
+# "topic" (topic-by-topic study) is read when the column exists; if the library has no such column yet the bank is built without it.
 PAGE = 1000
 MIN_QUESTIONS = int(os.environ.get("MIN_QUESTIONS", "15000"))
 
 
-def fetch(offset):
-    url = (f"{BASE}?select={','.join(FIELDS)}&review_status=not.in.(disputed,unverifiable)"
+def fetch(offset, fields=None):
+    url = (f"{BASE}?select={','.join(fields or FIELDS)}&review_status=not.in.(disputed,unverifiable)"
            f"&order=id.asc&limit={PAGE}&offset={offset}")
     for attempt in range(5):
         try:
             req = urllib.request.Request(url, headers={"apikey": KEY, "Authorization": f"Bearer {KEY}"})
             with urllib.request.urlopen(req, timeout=60) as r:
                 return json.load(r)
+        except urllib.error.HTTPError as e:
+            if e.code == 400 and fields is None and "topic" in FIELDS:
+                print("  library has no topic column; building without topics", file=sys.stderr)
+                FIELDS.remove("topic")
+                return fetch(offset)
+            print(f"  page at {offset}: {e} (try {attempt + 1}/5)", file=sys.stderr)
+            time.sleep(2 * (attempt + 1))
         except (urllib.error.URLError, TimeoutError, ValueError) as e:
             print(f"  page at {offset}: {e} (try {attempt + 1}/5)", file=sys.stderr)
             time.sleep(2 * (attempt + 1))
@@ -54,6 +62,7 @@ def main(out):
         json.dump(rows, f, ensure_ascii=False, separators=(",", ":"))
     size = os.path.getsize(out)
     print(f"{len(rows)} questions in {len({q['subject'] for q in rows})} subjects, {size / 1e6:.1f} MB -> {out}")
+    print("with topic:", sum(1 for q in rows if q.get("topic")))
     print("by type:", dict(collections.Counter(q.get("type", "") for q in rows).most_common()))
 
 
