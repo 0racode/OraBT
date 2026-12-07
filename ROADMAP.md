@@ -183,3 +183,5 @@ Practice and Theory & practical can now be worked one syllabus topic at a time.
 - Not done: the Android app (needs a Room migration, a refreshed bundled `questions.json` and the same screens).
 
 - Topic search box and deep links (2026-12-06): `#/practice?subject=biology&topic=basic-ecological-concepts` (also `#/theory?...`) opens a topic directly; "Copy link to this topic" builds it. Same style as MySchool's `?topic=` links.
+
+- Biology topics now follow MySchool's syllabus-style names (2026-12-07). The keyword rules are only a fallback: Biology objective questions are being classified by reading them (pastq_set_topics). Do NOT run `pastq_assign_topics(true)` or `(true,'Biology')` again, it overwrites those AI results; use `pastq_assign_topics(false)` for rows with no topic.
