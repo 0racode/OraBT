@@ -48,17 +48,20 @@ jobs:
         env:
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
           SUBJECT: ${{ github.event.inputs.subject || 'Biology' }}
-          TABLE: ${{ github.event.inputs.table || 'theory' }}
+          TABLE: ${{ github.event.inputs.table || 'questions theory' }}
           OFFSET: ${{ github.event.inputs.offset || '0' }}
           LIMIT: ${{ github.event.inputs.limit }}
           ONLY_OTHER: ${{ github.event.inputs.only_other || 'no' }}
           APPLY: ${{ github.event.inputs.apply || 'yes' }}
         run: |
           set -e
-          case "$TABLE" in questions|theory) ;; *) echo "Bad table"; exit 1;; esac
+          case "$TABLE" in questions|theory|"questions theory") ;; *) echo "Bad table"; exit 1;; esac
           case "$OFFSET$LIMIT" in *[!0-9]*) echo "Bad number"; exit 1;; esac
-          args=(--subject "$SUBJECT" --table "$TABLE" --offset "$OFFSET")
+          args=(--subject "$SUBJECT" --offset "$OFFSET")
           [ -n "$LIMIT" ] && args+=(--limit "$LIMIT")
           [ "$ONLY_OTHER" = "yes" ] && args+=(--only-other)
           [ "$APPLY" = "yes" ] && args+=(--apply)
-          python3 tools/ai_topics.py "${args[@]}"
+          for t in $TABLE; do
+            echo "=== $t ==="
+            python3 tools/ai_topics.py "${args[@]}" --table "$t"
+          done

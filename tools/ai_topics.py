@@ -68,11 +68,21 @@ SYSTEM = ("You sort Nigerian secondary-school past exam questions (WAEC, NECO, U
           "Tie-break: pick the topic where a teacher would teach the concept (e.g. an enzyme in the stomach belongs to digestion).")
 
 
-def ask_gemini(key, topics, items_text, ids):
+def load_hints(subject):
+    try:
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "topic_hints.json"), encoding="utf-8") as f:
+            return json.load(f).get(subject, {})
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+def ask_gemini(key, topics, items_text, ids, hints=None):
+    hints = hints or {}
+    topic_lines = "\n".join(f"- {t}" + (f": {hints[t]}" if t in hints else "") for t in topics)
     schema = {"type": "ARRAY", "items": {"type": "OBJECT", "properties": {
         "id": {"type": "STRING", "enum": ids},
         "topic": {"type": "STRING", "enum": topics + ["Other"]}}, "required": ["id", "topic"]}}
-    body = {"systemInstruction": {"parts": [{"text": SYSTEM + "\n\nTopics:\n- " + "\n- ".join(topics)}]},
+    body = {"systemInstruction": {"parts": [{"text": SYSTEM + "\n\nTopics (name: what belongs in it):\n" + topic_lines}]},
             "contents": [{"role": "user", "parts": [{"text": items_text}]}],
             "generationConfig": {"temperature": 0, "responseMimeType": "application/json", "responseSchema": schema}}
     last = None
@@ -112,6 +122,7 @@ def main():
     topics = [t["topic"] for t in rest(f"pastq_topics?select=topic,sort&subject=eq.{urllib.parse.quote(a.subject)}&order=sort", key)]
     if not topics:
         sys.exit(f"No topic list for {a.subject}.")
+    hints = load_hints(a.subject)
     gem = rest("rpc/pastq_secret", key, {"secret_name": "GEMINI_API_KEY"})
     if not gem:
         sys.exit("No GEMINI_API_KEY in the vault.")
@@ -126,7 +137,7 @@ def main():
         chunk = rows[i:i + a.batch]
         ids = [r["id"] for r in chunk]
         try:
-            out, model = ask_gemini(gem, topics, "\n\n".join(describe(a.table, r) for r in chunk), ids)
+            out, model = ask_gemini(gem, topics, "\n\n".join(describe(a.table, r) for r in chunk), ids, hints)
         except Exception as e:  # keep going: a failed chunk is simply left as it was
             print(f"chunk at row {a.offset + i}: skipped ({e})", flush=True)
             calls += 1
