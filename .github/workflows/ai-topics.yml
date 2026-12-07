@@ -1,0 +1,64 @@
+name: AI topics
+# Sorts questions into topics by having Gemini read each one (tools/ai_topics.py). Needs the repository secret
+# SUPABASE_SERVICE_KEY; the Gemini key is read from the Supabase vault, so no new secret is needed. Never prints a key.
+# Never touches rows outside the chosen subject/table/slice and never runs pastq_assign_topics.
+on:
+  workflow_dispatch:
+    inputs:
+      subject:
+        description: "Subject exactly as in pastq_topics (e.g. Biology)"
+        required: true
+        default: "Biology"
+      table:
+        description: "questions (objective) or theory"
+        required: true
+        default: "theory"
+      offset:
+        description: "First row (rows ordered by id)"
+        required: false
+        default: "0"
+      limit:
+        description: "How many rows (empty = all)"
+        required: false
+        default: ""
+      only_other:
+        description: "yes = only rows now topic 'Other' or empty"
+        required: false
+        default: "no"
+      apply:
+        description: "yes = write to Supabase, no = dry run"
+        required: true
+        default: "no"
+  # Starts by itself when this file or the script changes on the topic-classify branch (dry run only unless the file says so).
+  push:
+    branches: [topic-classify]
+    paths: ['.github/workflows/ai-topics.yml']
+
+concurrency:
+  group: ai-topics
+  cancel-in-progress: false
+
+jobs:
+  classify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Classify
+        env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          SUBJECT: ${{ github.event.inputs.subject || 'Biology' }}
+          TABLE: ${{ github.event.inputs.table || 'theory' }}
+          OFFSET: ${{ github.event.inputs.offset || '0' }}
+          LIMIT: ${{ github.event.inputs.limit }}
+          ONLY_OTHER: ${{ github.event.inputs.only_other || 'no' }}
+          APPLY: ${{ github.event.inputs.apply || 'yes' }}
+        run: |
+          set -e
+          case "$TABLE" in questions|theory) ;; *) echo "Bad table"; exit 1;; esac
+          case "$OFFSET$LIMIT" in *[!0-9]*) echo "Bad number"; exit 1;; esac
+          args=(--subject "$SUBJECT" --table "$TABLE" --offset "$OFFSET")
+          [ -n "$LIMIT" ] && args+=(--limit "$LIMIT")
+          [ "$ONLY_OTHER" = "yes" ] && args+=(--only-other)
+          [ "$APPLY" = "yes" ] && args+=(--apply)
+          python3 tools/ai_topics.py "${args[@]}"
