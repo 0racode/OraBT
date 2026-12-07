@@ -43,6 +43,34 @@ def clean(s):
     return re.sub(r"\s+", " ", s or "").strip()
 
 
+def nuxt_topics(html):
+    """The page is a Nuxt app: its data is a flattened JSON array (devalue format) in <script id="__NUXT_DATA__">.
+    The subject's `topics` entry is a {slug: name} object in MySchool's own order."""
+    m = re.search(r'<script[^>]*id="__NUXT_DATA__"[^>]*>(.*?)</script>', html, re.S)
+    if not m:
+        return {}
+    try:
+        a = json.loads(m.group(1))
+    except json.JSONDecodeError:
+        return {}
+
+    def res(i):
+        v = a[i]
+        if isinstance(v, list):
+            if len(v) == 2 and v[0] in ("ShallowReactive", "Reactive", "Ref", "ShallowRef"):
+                return res(v[1])
+            return [res(x) if isinstance(x, int) else x for x in v]
+        if isinstance(v, dict):
+            return {k: (res(x) if isinstance(x, int) else x) for k, x in v.items()}
+        return v
+
+    for v in a:
+        if isinstance(v, dict) and "topics" in v and "practice_questions" in v:
+            t = res(v["topics"])
+            return t if isinstance(t, dict) else {}
+    return {}
+
+
 def parse(html):
     soup = BeautifulSoup(html, "html.parser")
     selects = {}
@@ -79,7 +107,10 @@ def main():
             os.makedirs("out/html", exist_ok=True)
             open(f"out/html/{slug}.html", "w", encoding="utf-8").write(html)
         topics, selects, links = parse(html)
-        result[slug] = {"status": status, "topics": topics, "selects": selects, "topic_links": links}
+        nt = nuxt_topics(html)
+        if nt:
+            topics = list(nt.values())
+        result[slug] = {"status": status, "topics": topics, "topic_slugs": list(nt.keys()), "selects": selects, "topic_links": links}
         print(f"{slug}: {len(topics)} topics, selects: {', '.join(f'{k}({len(v)})' for k, v in selects.items()) or 'none'}", flush=True)
     with open("out/myschool-topics.json", "w", encoding="utf-8") as f:
         json.dump(result, f, ensure_ascii=False, indent=1)

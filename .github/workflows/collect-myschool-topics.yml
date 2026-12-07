@@ -25,8 +25,7 @@ jobs:
       - run: pip install requests beautifulsoup4
       - name: Collect
         env:
-          SUBJECTS: ${{ github.event_name == 'push' && 'biology' || github.event.inputs.subjects }}
-          DUMP: ${{ github.event_name == 'push' && '1' || '' }}
+          SUBJECTS: ${{ github.event.inputs.subjects }}
         run: python tools/collect_myschool_topics.py
       - name: Save results on the data branch
         if: always()
