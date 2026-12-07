@@ -185,3 +185,12 @@ Practice and Theory & practical can now be worked one syllabus topic at a time.
 - Topic search box and deep links (2026-12-06): `#/practice?subject=biology&topic=basic-ecological-concepts` (also `#/theory?...`) opens a topic directly; "Copy link to this topic" builds it. Same style as MySchool's `?topic=` links.
 
 - Biology topics now follow MySchool's syllabus-style names (2026-12-07). The keyword rules are only a fallback: Biology objective questions are being classified by reading them (pastq_set_topics). Do NOT run `pastq_assign_topics(true)` or `(true,'Biology')` again, it overwrites those AI results; use `pastq_assign_topics(false)` for rows with no topic.
+
+## Topic-by-topic study (2026-12-07/08)
+- MySchool's topic names are collected with `tools/collect_myschool_topics.py` (workflow "Collect MySchool topic names", result on the `collected` branch under `myschool-topics/`).
+  Only 10 subjects have a topic list there (Biology, Mathematics, Physics, English, Government, Commerce, Chemistry, CRK, Fine Arts, Literature); Economics, Geography, Accounting and the rest have none.
+  Their lists are hierarchical (a parent such as "Algebra" followed by its sub-topics) but the page data is flat, so parents have to be picked by hand.
+- Decision: use parent-sized topics (about 12-25 per subject), merge sub-topics, drop MySchool's duplicates; write our own syllabus-based lists for the big subjects MySchool lacks.
+- Biology is done: MySchool's 24 topics (their umbrella "Science of Living Things" left out). Every question is sorted by Gemini reading it (`tools/ai_topics.py`, hints in `tools/topic_hints.json`, workflow "AI topics").
+  Never run `pastq_assign_topics(true)`: it overwrites the AI results. Old Biology topics are in `pastq_topic_backup_20261207`.
+- Per subject: add the topic list to `tools/topics.py`, regenerate the SQL, apply it for that subject, add hints to `topic_hints.json`, run "AI topics" for `questions` and `theory`.
