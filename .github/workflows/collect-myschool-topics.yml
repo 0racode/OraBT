@@ -25,7 +25,8 @@ jobs:
       - run: pip install requests beautifulsoup4
       - name: Collect
         env:
-          SUBJECTS: ${{ github.event.inputs.subjects }}
+          SUBJECTS: ${{ github.event_name == 'push' && 'biology' || github.event.inputs.subjects }}
+          DUMP: ${{ github.event_name == 'push' && '1' || '' }}
         run: python tools/collect_myschool_topics.py
       - name: Save results on the data branch
         if: always()
@@ -33,11 +34,13 @@ jobs:
           set -e
           test -f out/myschool-topics.json || { echo "nothing collected"; exit 1; }
           cp out/myschool-topics.json /tmp/result.json
+          [ -d out/html ] && cp -r out/html /tmp/html || true
           git config user.name "collector"; git config user.email "collector@users.noreply.github.com"
           git fetch origin collected || true
           if git rev-parse --verify origin/collected >/dev/null 2>&1; then git checkout -B collected origin/collected; else git checkout --orphan collected; git rm -rf . >/dev/null 2>&1 || true; fi
           mkdir -p myschool-topics
           cp /tmp/result.json "myschool-topics/run-${{ github.run_id }}.json"
+          [ -d /tmp/html ] && { mkdir -p myschool-topics/html; cp /tmp/html/*.html myschool-topics/html/; } || true
           git add myschool-topics
           git commit -m "MySchool topic names run ${{ github.run_id }}"
           git push origin collected

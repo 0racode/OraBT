@@ -75,6 +75,9 @@ def main():
             result[slug] = {"status": status, "topics": [], "selects": {}, "topic_links": []}
             print(f"{slug}: no page (status {status})", flush=True)
             continue
+        if os.environ.get("DUMP"):
+            os.makedirs("out/html", exist_ok=True)
+            open(f"out/html/{slug}.html", "w", encoding="utf-8").write(html)
         topics, selects, links = parse(html)
         result[slug] = {"status": status, "topics": topics, "selects": selects, "topic_links": links}
         print(f"{slug}: {len(topics)} topics, selects: {', '.join(f'{k}({len(v)})' for k, v in selects.items()) or 'none'}", flush=True)
