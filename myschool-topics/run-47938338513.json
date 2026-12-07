@@ -1,0 +1,16 @@
+{
+ "economics": {
+  "status": 200,
+  "topics": [],
+  "topic_slugs": [],
+  "selects": {},
+  "topic_links": []
+ },
+ "geography": {
+  "status": 200,
+  "topics": [],
+  "topic_slugs": [],
+  "selects": {},
+  "topic_links": []
+ }
+}
