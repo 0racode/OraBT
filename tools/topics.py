@@ -58,6 +58,7 @@ R["English Language"] = [
     ("Sentence interpretation", ["best explains the information", "information conveyed", "interpretation", "implie", "infer"]),
     ("Idioms and phrasal verbs", ["idiom", "phrasal verb", "proverb", "expression", "figure of speech", "simile", "metaphor", "personification", "hyperbole", "irony"]),
     ("Lexis and structure (gap filling)", ["best completes", "completes the gap", "completes the sentence", "gap$", "blank$", "most appropriate (option|word)", "!_{2,}", "!\\.{3,}"]),
+    ("Summary, essay and letter writing", ["summar", "essay", "letter writing", "write a letter", "composition", "formal letter", "informal letter", "speech", "article"]),
     ("Comprehension passages", ["comprehension", "according to the (passage|author|writer)", "the (writer|author|poet)", "paragraph", "main idea", "tone$", "mood$", "!^([\\s\\S]{200}){3}"]),
     ("Grammar (concord, tenses, clauses)", ["concord", "tense", "subject.verb", "preposition", "conjunction", "pronoun", "adjective", "adverb", "noun", "verb", "clause", "phrase", "participle", "gerund", "infinitive", "passive", "reported", "direct speech", "question tag", "conditional", "modal", "article", "determiner", "punctuat", "apostrophe", "spelling", "relative"]),
 ]

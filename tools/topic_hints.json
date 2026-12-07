@@ -24,5 +24,37 @@
     "Genetics: The Science Of Heredity": "Mendel, genes, alleles, chromosomes, monohybrid crosses, sex determination, blood groups, sex-linked and genetic disorders, DNA",
     "Excretory Systems And Mechanisms": "excretory organs (kidney, skin, lungs, liver), excretory products, structure and work of the kidney and nephron",
     "Supporting Systems And Mechanisms": "skeleton, bones, joints, muscles, locomotion, supporting tissues in plants and animals"
+  },
+  "English Language": {
+    "Cloze passages": "a passage with numbered gaps to be filled from options",
+    "Antonyms (opposite meaning)": "choose the word opposite in meaning to a word or phrase",
+    "Synonyms (nearest meaning)": "choose the word or phrase nearest in meaning",
+    "Oral English (sounds and stress)": "vowel and consonant sounds, rhymes, word stress, emphatic stress, intonation, transcription",
+    "Sentence interpretation": "which statement best explains what a sentence conveys, emphasis, implication",
+    "Idioms and phrasal verbs": "idioms, phrasal verbs, proverbs, figures of speech",
+    "Lexis and structure (gap filling)": "fill one gap in a sentence with the right word or phrase (vocabulary, collocation, prepositions in context)",
+    "Summary, essay and letter writing": "essay, letter, speech, article and summary-writing tasks",
+    "Comprehension passages": "questions on a reading passage: main idea, inference, writer's tone, meaning in context",
+    "Grammar (concord, tenses, clauses)": "grammar rules: concord, tenses, clauses and phrases, parts of speech, reported speech, question tags, punctuation"
+  },
+  "Mathematics": {
+    "Percentages, profit and interest": "percentages, profit and loss, simple and compound interest, discount, commission, tax, depreciation",
+    "Ratio, rate and proportion": "ratios, rates, speed, work and time, sharing in a ratio",
+    "Fractions, decimals and approximation": "fractions, decimals, standard form, significant figures, LCM/HCF, prime numbers, number sequences of integers",
+    "Algebra (expressions and equations)": "simplifying, expanding and factorising expressions, linear equations, change of subject, polynomials and remainder theorem",
+    "Geometry (angles, triangles, circles)": "angles, polygons, triangles, circle theorems, constructions, similarity and congruence",
+    "Coordinate geometry and graphs": "straight-line equations, gradient, midpoint, distance, graphs of functions, loci"
+  },
+  "Physics": {
+    "Forces, momentum and equilibrium": "Newton's laws, momentum, impulse, friction, moments, equilibrium of forces, projectiles",
+    "Motion (speed, velocity, acceleration)": "kinematics: speed, velocity, acceleration, equations of motion, free fall, motion graphs",
+    "Gravitation and simple harmonic motion": "gravitational field, satellites, orbits, pendulum and spring oscillations",
+    "Measurement and units": "units, dimensions, vernier calipers and micrometer, significant figures, scalars and vectors"
+  },
+  "Chemistry": {
+    "Qualitative analysis (tests for ions and gases)": "identifying ions and gases by tests, flame tests, precipitates",
+    "Water, air and the environment": "water hardness and treatment, composition of air, pollution",
+    "Mole concept and stoichiometry": "moles, molar mass, concentration, equations, gas volumes, empirical formulae",
+    "Organic chemistry": "hydrocarbons, alkanols, alkanoic acids, esters, polymers, fats and soaps, isomerism, petroleum"
   }
 }

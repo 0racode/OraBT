@@ -33,7 +33,7 @@ def rest(path, key, body=None, method=None):
     return json.loads(urllib.request.urlopen(req, timeout=120).read().decode("utf-8") or "null")
 
 
-def fetch_rows(table, subject, key, offset, limit, only_other):
+def fetch_rows(table, subject, key, offset, limit, only_other, only_unsorted=False):
     tbl = "pastq_questions" if table == "questions" else "pastq_theory"
     cols = "id,question,a,b,c,d,e,answer,topic" if table == "questions" else "id,kind,question,parts,topic"
     rows, off = [], offset
@@ -41,7 +41,7 @@ def fetch_rows(table, subject, key, offset, limit, only_other):
         n = 500 if limit is None else min(500, offset + limit - off)
         if n <= 0:
             break
-        q = f"{tbl}?select={cols}&subject=eq.{urllib.parse.quote(subject)}&order=id&offset={off}&limit={n}"
+        q = f"{tbl}?select={cols}&subject=eq.{urllib.parse.quote(subject)}{'&topic_ai=eq.false' if only_unsorted else ''}&order=id&offset={off}&limit={n}"
         page = rest(q, key)
         rows += page
         if len(page) < n:
@@ -106,63 +106,92 @@ def ask_gemini(key, topics, items_text, ids, hints=None):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--subject", required=True)
+    ap.add_argument("--subject", required=True, help="a subject name, or 'all' for every subject in pastq_topics")
     ap.add_argument("--table", choices=["questions", "theory"], required=True)
     ap.add_argument("--offset", type=int, default=0)
     ap.add_argument("--limit", type=int)
     ap.add_argument("--only-other", action="store_true")
-    ap.add_argument("--batch", type=int, default=25)
-    ap.add_argument("--max-calls", type=int, default=60)
+    ap.add_argument("--only-unsorted", action="store_true", help="only rows the AI has not sorted yet (topic_ai is false): resumes an earlier run")
+    ap.add_argument("--batch", type=int, help="questions per call (default 40 objective, 25 theory)")
+    ap.add_argument("--max-calls", type=int, default=60, help="Gemini calls in this whole run")
+    ap.add_argument("--max-failures", type=int, default=6, help="stop after this many failed calls in a row (the daily quota is probably used up)")
     ap.add_argument("--apply", action="store_true")
     a = ap.parse_args()
+    batch = a.batch or (40 if a.table == "questions" else 25)
 
     key = os.environ.get("SUPABASE_SERVICE_KEY")
     if not key:
         sys.exit("SUPABASE_SERVICE_KEY is not set.")
-    topics = [t["topic"] for t in rest(f"pastq_topics?select=topic,sort&subject=eq.{urllib.parse.quote(a.subject)}&order=sort", key)]
-    if not topics:
-        sys.exit(f"No topic list for {a.subject}.")
-    hints = load_hints(a.subject)
     gem = rest("rpc/pastq_secret", key, {"secret_name": "GEMINI_API_KEY"})
     if not gem:
         sys.exit("No GEMINI_API_KEY in the vault.")
+    if a.subject == "all":
+        subjects = []
+        for t in rest("pastq_topics?select=subject&order=subject", key):
+            if t["subject"] not in subjects:
+                subjects.append(t["subject"])
+    else:
+        subjects = [a.subject]
 
-    rows = fetch_rows(a.table, a.subject, key, a.offset, a.limit, a.only_other)
-    print(f"{len(rows)} rows to classify ({a.subject}, {a.table}); {len(topics)} topics; apply={a.apply}", flush=True)
-    counts, changed, calls = {}, 0, 0
-    for i in range(0, len(rows), a.batch):
-        if calls >= a.max_calls:
-            print(f"Stopped at the call limit ({a.max_calls}); rerun with a later --offset.", flush=True)
+    state = {"calls": 0, "fails": 0, "stop": False}
+    grand = {}
+    for subject in subjects:
+        if state["stop"]:
             break
-        chunk = rows[i:i + a.batch]
+        run_subject(a, subject, a.table, batch, key, gem, state, grand)
+    total = sum(grand.values()) or 1
+    print(f"\nAll subjects: {sum(grand.values())} rows answered; 'Other' {grand.get('Other', 0)} ({100 * grand.get('Other', 0) / total:.1f}%); Gemini calls {state['calls']}", flush=True)
+    if state["stop"]:
+        print("Run stopped early (call limit or repeated failures). Start it again with --only-unsorted to continue.", flush=True)
+
+
+def run_subject(a, subject, table, batch, key, gem, state, grand):
+    topics = [t["topic"] for t in rest(f"pastq_topics?select=topic,sort&subject=eq.{urllib.parse.quote(subject)}&order=sort", key)]
+    if not topics:
+        print(f"{subject}: no topic list, skipped", flush=True)
+        return
+    hints = load_hints(subject)
+    rows = fetch_rows(table, subject, key, a.offset, a.limit, a.only_other, a.only_unsorted)
+    print(f"\n== {subject} / {table}: {len(rows)} rows to classify; {len(topics)} topics; apply={a.apply}", flush=True)
+    counts, changed = {}, 0
+    for i in range(0, len(rows), batch):
+        if state["calls"] >= a.max_calls:
+            print(f"Stopped at the call limit ({a.max_calls}).", flush=True)
+            state["stop"] = True
+            break
+        if state["fails"] >= a.max_failures:
+            print(f"{state['fails']} failed calls in a row: stopping.", flush=True)
+            state["stop"] = True
+            break
+        chunk = rows[i:i + batch]
         ids = [r["id"] for r in chunk]
+        state["calls"] += 1
         try:
-            out, model = ask_gemini(gem, topics, "\n\n".join(describe(a.table, r) for r in chunk), ids, hints)
-        except Exception as e:  # keep going: a failed chunk is simply left as it was
-            print(f"chunk at row {a.offset + i}: skipped ({e})", flush=True)
-            calls += 1
-            time.sleep(5)
+            out, model = ask_gemini(gem, topics, "\n\n".join(describe(table, r) for r in chunk), ids, hints)
+        except Exception as e:  # a failed chunk is left as it was (and is picked up by --only-unsorted later)
+            state["fails"] += 1
+            print(f"rows {a.offset + i}-{a.offset + i + len(chunk) - 1}: skipped ({e})", flush=True)
+            time.sleep(15)
             continue
-        calls += 1
-        by_id = {o["id"]: o["topic"] for o in out if o.get("id") in set(ids)}
+        state["fails"] = 0
+        idset = set(ids)
+        by_id = {o["id"]: o["topic"] for o in out if o.get("id") in idset}
         old = {r["id"]: r.get("topic") for r in chunk}
-        items = [{"table": a.table, "id": k, "topic": v} for k, v in by_id.items()]
+        items = [{"table": table, "id": k, "topic": v} for k, v in by_id.items()]
         for v in by_id.values():
             counts[v] = counts.get(v, 0) + 1
+            grand[v] = grand.get(v, 0) + 1
         changed += sum(1 for k, v in by_id.items() if old.get(k) != v)
-        missing = len(chunk) - len(by_id)
         saved = "dry run"
         if a.apply and items:
             n = rest("rpc/pastq_set_topics", key, {"items": items})
             saved = f"saved {n}/{len(items)}"
-        print(f"rows {a.offset + i}-{a.offset + i + len(chunk) - 1} via {model}: {len(by_id)} answered, {missing} missing, {saved}", flush=True)
+        print(f"rows {a.offset + i}-{a.offset + i + len(chunk) - 1} via {model}: {len(by_id)} answered, {len(chunk) - len(by_id)} missing, {saved}", flush=True)
         time.sleep(4)  # stay well under the free per-minute limit
-
     total = sum(counts.values()) or 1
-    print("\nTopic counts from this run:")
-    for t, n in sorted(counts.items(), key=lambda x: -x[1]):
-        print(f"  {n:4d}  {t}")
-    print(f"'Other': {counts.get('Other', 0)} ({100 * counts.get('Other', 0) / total:.1f}%); rows whose topic changed: {changed}; Gemini calls: {calls}")
+    print(f"{subject} / {table}: 'Other' {counts.get('Other', 0)} ({100 * counts.get('Other', 0) / total:.1f}%), topic changed on {changed} rows", flush=True)
+    for t, n in sorted(counts.items(), key=lambda x: -x[1])[:30]:
+        print(f"  {n:4d}  {t}", flush=True)
 
 
 if __name__ == "__main__":

@@ -1,35 +1,32 @@
 name: AI topics
 # Sorts questions into topics by having Gemini read each one (tools/ai_topics.py). Needs the repository secret
 # SUPABASE_SERVICE_KEY; the Gemini key is read from the Supabase vault, so no new secret is needed. Never prints a key.
-# Never touches rows outside the chosen subject/table/slice and never runs pastq_assign_topics.
+# Never runs pastq_assign_topics. Rows the AI has sorted are marked (topic_ai), so "only_unsorted" resumes where a run stopped
+# (for example when the free Gemini quota for the day is used up).
 on:
   workflow_dispatch:
     inputs:
       subject:
-        description: "Subject exactly as in pastq_topics (e.g. Biology)"
+        description: "Subject exactly as in pastq_topics (e.g. Mathematics), or all"
         required: true
-        default: "Biology"
+        default: "all"
       table:
-        description: "questions (objective) or theory"
+        description: "questions (objective), theory, or both"
         required: true
-        default: "theory"
-      offset:
-        description: "First row (rows ordered by id)"
+        default: "questions theory"
+      only_unsorted:
+        description: "yes = only rows the AI has not sorted yet"
+        required: true
+        default: "yes"
+      max_calls:
+        description: "Stop after this many Gemini calls per table"
         required: false
-        default: "0"
-      limit:
-        description: "How many rows (empty = all)"
-        required: false
-        default: ""
-      only_other:
-        description: "yes = only rows now topic 'Other' or empty"
-        required: false
-        default: "no"
+        default: "500"
       apply:
         description: "yes = write to Supabase, no = dry run"
         required: true
-        default: "no"
-  # Starts by itself when this file or the script changes on the topic-classify branch (dry run only unless the file says so).
+        default: "yes"
+  # Starts by itself when this file changes on the topic-classify branch (all subjects, unsorted rows only, writes).
   push:
     branches: [topic-classify]
     paths: ['.github/workflows/ai-topics.yml']
@@ -41,25 +38,24 @@ concurrency:
 jobs:
   classify:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 350
     steps:
       - uses: actions/checkout@v4
       - name: Classify
         env:
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
-          SUBJECT: ${{ github.event.inputs.subject || 'Biology' }}
+          SUBJECT: ${{ github.event.inputs.subject || 'all' }}
           TABLE: ${{ github.event.inputs.table || 'questions theory' }}
-          OFFSET: ${{ github.event.inputs.offset || '0' }}
-          LIMIT: ${{ github.event.inputs.limit }}
-          ONLY_OTHER: ${{ github.event.inputs.only_other || 'no' }}
+          ONLY_UNSORTED: ${{ github.event.inputs.only_unsorted || 'yes' }}
+          MAX_CALLS: ${{ github.event.inputs.max_calls || '500' }}
           APPLY: ${{ github.event.inputs.apply || 'yes' }}
         run: |
           set -e
           case "$TABLE" in questions|theory|"questions theory") ;; *) echo "Bad table"; exit 1;; esac
-          case "$OFFSET$LIMIT" in *[!0-9]*) echo "Bad number"; exit 1;; esac
-          args=(--subject "$SUBJECT" --offset "$OFFSET")
-          [ -n "$LIMIT" ] && args+=(--limit "$LIMIT")
-          [ "$ONLY_OTHER" = "yes" ] && args+=(--only-other)
+          case "$MAX_CALLS" in ""|*[!0-9]*) echo "Bad number"; exit 1;; esac
+          case "$SUBJECT" in *[!A-Za-z\ ]*|"") echo "Bad subject"; exit 1;; esac
+          args=(--subject "$SUBJECT" --max-calls "$MAX_CALLS")
+          [ "$ONLY_UNSORTED" = "yes" ] && args+=(--only-unsorted)
           [ "$APPLY" = "yes" ] && args+=(--apply)
           for t in $TABLE; do
             echo "=== $t ==="
