@@ -41,6 +41,15 @@ jobs:
     timeout-minutes: 350
     steps:
       - uses: actions/checkout@v4
+      - name: Wait for the daily Gemini quota reset (08:00 UTC) when started by a push
+        if: github.event_name == 'push'
+        run: |
+          now=$(date -u +%s); target=$(date -u -d "today 08:05" +%s)
+          # only wait when the reset is less than 3 hours away
+          if [ "$now" -lt "$target" ] && [ $((target - now)) -lt 10800 ]; then
+            echo "Waiting $((target - now)) seconds for the quota reset."
+            sleep $((target - now))
+          fi
       - name: Classify
         env:
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
