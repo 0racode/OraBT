@@ -55,6 +55,21 @@
     "Qualitative analysis (tests for ions and gases)": "identifying ions and gases by tests, flame tests, precipitates",
     "Water, air and the environment": "water hardness and treatment, composition of air, pollution",
     "Mole concept and stoichiometry": "moles, molar mass, concentration, equations, gas volumes, empirical formulae",
-    "Organic chemistry": "hydrocarbons, alkanols, alkanoic acids, esters, polymers, fats and soaps, isomerism, petroleum"
+    "Organic chemistry": "hydrocarbons, alkanols, alkanoic acids, esters, polymers, fats and soaps, isomerism, petroleum",
+    "Introduction, laboratory work and chemical change": "what chemistry is, scientific method, laboratory apparatus and safety, physical vs chemical change, everyday chemical changes"
+  },
+  "Accounting": {
+    "Branch and departmental accounts": "head office and branch accounts, goods sent to branches, branch stock and debtors, departmental trading accounts",
+    "Computers and data processing": "computer hardware and software, data processing stages and methods, spreadsheets, databases, computer errors"
+  },
+  "Economics": {
+    "Statistics and tools of economic analysis": "mean, median, mode, tables, graphs, pie and bar charts, index numbers, using data in economics"
+  },
+  "Commerce": {
+    "Computers and ICT in business": "computers, operating systems, viruses and antivirus, the internet, e-commerce, software in business",
+    "Tourism": "tourism, hotels, inbound and outbound tourism, tourist attractions and their benefits"
+  },
+  "Geography": {
+    "Environment, pollution and conservation": "environmental resources, water and air pollution, causes, effects and control, conservation, environmental hazards, photography"
   }
 }

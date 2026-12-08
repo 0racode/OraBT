@@ -81,6 +81,7 @@ R["Physics"] = [
 ]
 
 R["Chemistry"] = [
+    ("Introduction, laboratory work and chemical change", ["chemical change", "physical change", "hypothesis", "scientific method", "laboratory apparatus", "branch of science", "bunsen", "kipp", "apparatus"]),
     ("Separation of mixtures and purification", ["separat", "filtrat", "distillat", "chromatograph", "crystalli", "sublimat", "decant", "centrifug", "purif", "mixture"]),
     ("Gas laws and kinetic theory", ["boyle", "charles", "gay-lussac", "ideal gas", "kinetic theory", "graham", "diffusion", "partial pressure", "combined gas", "absolute zero"]),
     ("Energy changes (thermochemistry)", ["enthalpy", "exothermic", "endothermic", "heat of", "heat change", "calorimet", "hess", "bond energy", "thermochem", "!\\\\delta h"]),
@@ -130,6 +131,7 @@ R["Biology"] = [
 
 R["Economics"] = [
     ("Basic concepts and scarcity", ["scarcity", "opportunity cost", "scale of preference", "wants?$", "economic (problem|system|goods?)", "free goods?", "positive economics", "normative", "production possibility", "ppc$", "factors? of production", "economic resources", "definition of economics"]),
+    ("Statistics and tools of economic analysis", ["median", "frequency", "pie chart", "bar chart", "histogram", "statistic", "index number", "tools of (economic )?analysis", "mean\\M", "mode\\M"]),
     ("Economic systems and reforms", ["capitalis", "socialis", "communis", "mixed economy", "planned economy", "market economy", "free enterprise", "command economy", "privati[sz]ation", "commerciali[sz]ation", "indigeni[sz]ation", "liberali[sz]ation", "deregulat"]),
     ("Market structures", ["monopoly", "monopsony", "perfect competition", "oligopoly", "imperfect", "duopoly", "monopolistic", "cartel", "price discrimination", "market structure", "firm in the (short|long) run"]),
     ("Demand and supply", ["demand", "supply", "equilibrium price", "price (mechanism|control|ceiling|floor)", "elasticity", "elastic$", "inelastic", "market price", "substitute", "complementary", "normal good", "inferior good", "giffen", "shift"]),
@@ -169,6 +171,8 @@ R["Commerce"] = [
     ("Transport and communication", ["transport", "railway", "road$", "air$", "aviation", "shipping", "pipeline", "carriage", "vessel", "cargo", "freight", "communicat", "telephone", "mail$", "post$", "postal", "telegram", "internet", "fax", "telex", "gsm", "courier", "broadband", "mobile", "satellite", "nipost", "nitel"]),
     ("Business management and environment", ["management", "personnel", "motivation", "leader", "manager", "delegation", "recruit", "social responsibility", "code of conduct", "business (ethics|environment)", "pollution", "trade union", "employer", "employee", "staff", "wages?$", "workers", "department", "computer", "technology", "structure", "line and staff", "decision"]),
     ("Production, trade and occupation", ["production", "occupation", "extractive", "manufactur", "construction", "industrial", "commercial", "direct service", "indirect service", "primary", "secondary", "tertiary", "factors of production", "division of labour", "specialisation", "mass production", "entrepreneur", "commerce$", "aids to trade", "hindrance", "trade$"]),
+    ("Computers and ICT in business", ["computer", "virus", "operating system", "software", "hardware", "internet", "e-commerce", "antivirus", "avast", "ict\\M", "database", "spreadsheet"]),
+    ("Tourism", ["touris", "hotel", "inbound", "outbound", "travel agen"]),
 ]
 
 R["Accounting"] = [
@@ -182,9 +186,11 @@ R["Accounting"] = [
     ("Depreciation and disposal of assets", ["depreciat", "disposal", "residual", "scrap", "straight.line", "reducing balance", "revaluation", "amorti[sz]", "fixed asset", "trade-in", "impairment"]),
     ("Errors, suspense and control accounts", ["error", "rectif", "suspense", "control account", "bank reconciliation", "reconcil", "correction", "compensating", "omission", "transposition", "cash book balance", "uncredited", "unpresented", "dishonou?red"]),
     ("Books of original entry and ledgers", ["ledger", "journal", "double entry", "debit", "credit$", "cash book", "petty cash", "imprest", "purchases? (day )?book", "sales (day )?book", "returns (inward|outward)", "discount (allowed|received)", "posting", "trial balance"]),
+    ("Branch and departmental accounts", ["branch", "head office", "departmental", "inter.?branch", "goods sent to"]),
     ("Final accounts of a sole trader", ["trading account", "profit and loss", "balance sheet", "gross profit", "net profit", "stock$", "inventory", "cost of (goods|sales)", "final accounts", "adjustment", "accrued", "prepaid", "prepayment", "bad debt", "provision", "carriage", "drawings", "current asset", "working capital", "current liabilit", "writing off", "doubtful", "goodwill", "income statement", "statement of financial position"]),
     ("Auditing, ethics and standards", ["audit", "fraud", "code of ethics", "professional", "ican$", "anan$", "ethic", "internal control", "statutory", "compliance", "financial reporting", "ifrs", "ias$", "gaap", "accounting standard", "nasb", "frcn"]),
     ("Accounting concepts and principles", ["concept", "convention", "principle", "going concern", "materiality", "consistency", "prudence", "historical cost", "matching", "accrual", "realisation", "objectivity", "duality", "money measurement", "business entity", "accounting equation", "asset", "liabilit", "capital$", "book-?keeping", "document", "voucher", "accounting$"]),
+    ("Computers and data processing", ["computer", "data processing", "spreadsheet", "database", "input device", "output device", "software", "hardware", "garbage", "debugging", "down.?time", "cyber"]),
 ]
 
 R["Geography"] = [
@@ -200,6 +206,7 @@ R["Geography"] = [
     ("Agriculture and land use", ["agricultur", "farming", "crop", "cocoa", "palm", "rubber", "cotton", "groundnut", "maize", "rice$", "yam$", "cassava", "plantation", "shifting", "mixed farming", "livestock", "pastoral", "nomadic", "poultry", "fisher", "irrigation", "land tenure", "land use", "forestry", "horticulture", "extensive", "intensive", "land reform", "green revolution"]),
     ("Industry, mining and energy", ["manufactur", "industr", "mining", "petroleum", "coal", "iron ore", "tin$", "hydro", "electric", "energy", "natural gas", "power$", "aluminium", "steel", "textile", "cement", "dam$", "tourism", "resource"]),
     ("Transport, communication and trade", ["transport", "trade$", "railway", "road$", "port$", "harbour", "airport", "communication", "import", "export", "commodity", "ecowas", "opec", "water transport", "canal", "pipeline"]),
+    ("Environment, pollution and conservation", ["pollution", "environmental resource", "conservation", "photograph", "environmental", "climate change", "global warming", "deforestation"]),
     ("Regional geography (Nigeria, Africa, world)", ["nigeria", "west africa", "africa", "chad$", "niger$", "benue", "jos plateau", "lagos", "kano", "abuja", "kainji", "congo", "sahara", "sahel", "nile", "zambezi", "kalahari", "lake (victoria|chad|volta)", "volta", "ghana", "madagascar", "kilimanjaro", "continent", "brazil", "india", "china", "usa$", "europe", "asia", "america", "canada", "russia", "japan", "regional"]),
 ]
 
