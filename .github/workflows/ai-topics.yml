@@ -70,3 +70,4 @@ jobs:
             echo "=== $t ==="
             python3 tools/ai_topics.py "${args[@]}" --table "$t"
           done
+# re-sort run 2026-12-08
