@@ -167,3 +167,11 @@ cross-checked against it). Official answers are preferred over AI drafts; the AI
 - "Show answer" on a theory/practical question with no answer calls `pastq-theory` action `answer` (open to students, no sign-in). The server returns the stored answer, or drafts one (answer_status `ai_draft`, shown with the usual warning), saves it for everybody and returns it. Questions with a picture are not drafted (the AI cannot see it).
 - Limits: 12 requests per person per hour (hashed IP in `pastq_theory_asks`), and the last 150 of the 700 daily AI calls stay for the scheduled drafting and the answer checker. When a limit is hit the app says the answer isn't ready yet.
 - Saving only fills a row that is still empty, so a confirmed answer is never overwritten and two students asking at once cost one call. The admin "Theory answers" screen lists these drafts like the others; WAEC's answer replaces a draft when it is merged.
+
+## Android: topic-by-topic study (branch android-topics, PR #46)
+- Done: questions carry a `topic` (Room 5 to 6); practice has a topic list (counts, search, progress, Show: All / Not tried yet / Got it wrong) and Next topic;
+  practice answers are remembered on the phone (SharedPreferences `practice_progress`); theory and practical have the same topic list with "reviewed" progress.
+  Topic names and order come from `pastq_topics` (cached daily); each subject's question topics are filled in from the cloud when the student opens it (ids and topics only), and from the bundle on upgrade.
+- Before merging PR #46: (1) the AI topic pass must be finished for every subject (workflow "AI topics"), (2) refresh the bundle's topics with `python3 tools/refresh_bundle.py --topics-only`
+  (then `BUNDLE_TOPICS_VERSION` in Repository.kt stays 1 for the first release with topics), (3) test on a phone: install over an older build (Room migration), open Practice for a subject with topics and one without.
+- Not tested on a device yet: the build compiles on GitHub (pr-check), but nobody has run it.
