@@ -11,6 +11,7 @@ import kotlinx.serialization.json.Json
 class Repository(private val context: Context, private val db: AppDatabase) {
     private val qDao = db.questions()
     private val rDao = db.results()
+    private val progress = PracticeProgress(context)
 
     val subjectCounts: Flow<List<SubjectCount>> = qDao.subjectCounts()
     val results: Flow<List<ExamResultEntity>> = rDao.all()
@@ -22,12 +23,18 @@ class Repository(private val context: Context, private val db: AppDatabase) {
     suspend fun ensureSeeded() = withContext(Dispatchers.IO) {
         val prefs = context.getSharedPreferences("bank", Context.MODE_PRIVATE)
         val first = qDao.count() == 0
-        if (!first && prefs.getInt("bundle", 0) >= BUNDLE_VERSION) return@withContext
+        val needQuestions = first || prefs.getInt("bundle", 0) < BUNDLE_VERSION
+        val needTopics = !first && prefs.getInt("bundle_topics", 0) < BUNDLE_TOPICS_VERSION
+        if (!needQuestions && !needTopics) return@withContext
         val text = context.assets.open("questions.json").bufferedReader().use { it.readText() }
         val items = Json { ignoreUnknownKeys = true }.decodeFromString<List<QuestionEntity>>(text)
-        items.chunked(500).forEach { if (first) qDao.insertAll(it) else qDao.insertMissing(it) }
-        if (!first) applyBundleUpdates()
-        prefs.edit().putInt("bundle", BUNDLE_VERSION).apply()
+        if (needQuestions) {
+            items.chunked(500).forEach { if (first) qDao.insertAll(it) else qDao.insertMissing(it) }
+            if (!first) applyBundleUpdates()
+        }
+        // Phones that already had these questions get their topics here (new phones got them with the questions).
+        if (needTopics) applyBundleTopics(items)
+        prefs.edit().putInt("bundle", BUNDLE_VERSION).putInt("bundle_topics", BUNDLE_TOPICS_VERSION).apply()
     }
 
     /**
@@ -43,9 +50,61 @@ class Repository(private val context: Context, private val db: AppDatabase) {
         }
     }
 
+    /** Gives the questions this phone already had the topic the new bundle carries (questions added by the bundle already have it). */
+    private suspend fun applyBundleTopics(items: List<QuestionEntity>) {
+        val withTopic = items.filter { it.topic.isNotEmpty() }
+        if (withTopic.isEmpty()) return
+        db.withTransaction { withTopic.forEach { qDao.updateTopic(it.id, it.topic) } }
+    }
+
+    // ---- topic-by-topic practice ----
+
+    /** Last answer of every practice question answered on this phone (id -> right). */
+    suspend fun progressMap(): Map<String, Boolean> = withContext(Dispatchers.IO) { progress.all() }
+
+    fun recordAnswer(id: String, right: Boolean) = progress.record(id, right)
+
+    suspend fun hasTopics(subject: String): Boolean = qDao.topicCount(subject) > 0
+
+    /**
+     * Brings the topic list and the topic of each [subject] question up to date from the cloud library (ids and topics only, a few
+     * hundred KB at most), at most once a day per subject. Quiet when offline: the topics the phone already has stay.
+     */
+    suspend fun refreshTopics(subject: String) = withContext(Dispatchers.IO) {
+        TopicOrder.refresh(context, subject)
+        val prefs = context.getSharedPreferences("topics", Context.MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        if (now - prefs.getLong("ids_ts_$subject", 0L) < 24L * 60 * 60 * 1000) return@withContext
+        runCatching {
+            val key = com.pastq.cbt.BuildConfig.SUPABASE_KEY
+            val got = ArrayList<IdTopic>()
+            var offset = 0
+            while (true) {
+                val page = CloudApi.service.topicIds(key, "Bearer $key", subject = "eq.$subject", limit = 1000, offset = offset)
+                got += page
+                if (page.size < 1000) break
+                offset += 1000
+            }
+            db.withTransaction { got.forEach { if (it.topic.isNotEmpty()) qDao.updateTopic(it.id, it.topic) } }
+            prefs.edit().putLong("ids_ts_$subject", now).apply()
+        }
+    }
+
+    /** The topics of [subject] with how many questions each has under the current filters and how far the student is, in syllabus order. */
+    suspend fun topicStats(subject: String, type: String, year: String): List<TopicStat> = withContext(Dispatchers.IO) {
+        val prog = progress.all()
+        val stats = qDao.topicIds(subject, type, year).groupBy { it.topic }.map { (name, list) ->
+            TopicStat(name, list.size, list.count { prog.containsKey(it.id) }, list.count { prog[it.id] == true })
+        }
+        orderTopics(stats, { it.name }, TopicOrder.get(context, subject))
+    }
+
+    suspend fun nextTopic(subject: String, type: String, year: String, current: String): String =
+        nextTopicAfter(topicStats(subject, type, year).map { it.name }, current)
+
     suspend fun types(subject: String) = qDao.types(subject)
     suspend fun years(subject: String) = qDao.years(subject)
-    suspend fun practice(subject: String, type: String, year: String) = qDao.practice(subject, type, year)
+    suspend fun practice(subject: String, type: String, year: String, topic: String = "") = qDao.practice(subject, type, year, topic)
     suspend fun random(subject: String, type: String, limit: Int) = qDao.random(subject, type, limit)
     suspend fun saveResult(result: ExamResultEntity) = rDao.insert(result)
 
@@ -203,5 +262,8 @@ class Repository(private val context: Context, private val db: AppDatabase) {
 
 /** Raise this whenever app/src/main/assets/questions.json gains questions, so installed apps top up from it. */
 private const val BUNDLE_VERSION = 3
+
+/** Raise this whenever questions.json is refreshed with newer topics, so installed apps copy them onto the questions they already have. */
+private const val BUNDLE_TOPICS_VERSION = 1
 
 data class SyncResult(val added: Int, val calls: Int, val error: String?)

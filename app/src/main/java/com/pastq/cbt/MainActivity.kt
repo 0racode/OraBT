@@ -44,6 +44,7 @@ import com.pastq.cbt.ui.HistoryScreen
 import com.pastq.cbt.ui.HomeScreen
 import com.pastq.cbt.ui.PracticeScreen
 import com.pastq.cbt.ui.PracticeSetupScreen
+import com.pastq.cbt.ui.TopicPickScreen
 import com.pastq.cbt.ui.ResultScreen
 import com.pastq.cbt.ui.TheoryScreen
 
@@ -143,7 +144,13 @@ class MainActivity : ComponentActivity() {
                         composable("adminTeachers") { AdminTeachersScreen(onBack = { nav.popBackStack() }) }
                         composable("adminTheory") { AdminTheoryReviewScreen(onBack = { nav.popBackStack() }) }
                         composable("practiceSetup") {
-                            PracticeSetupScreen(repo, onStart = { nav.navigate("practice") }, onBack = { nav.popBackStack() })
+                            PracticeSetupScreen(
+                                repo, onStart = { nav.navigate("practice") }, onTopics = { nav.navigate("practiceTopics") },
+                                onBack = { nav.popBackStack() },
+                            )
+                        }
+                        composable("practiceTopics") {
+                            TopicPickScreen(repo, onStart = { nav.navigate("practice") }, onBack = { nav.popBackStack() })
                         }
                         composable("practice") { PracticeScreen(repo, onBack = { nav.popBackStack() }) }
                         composable("examSetup") {

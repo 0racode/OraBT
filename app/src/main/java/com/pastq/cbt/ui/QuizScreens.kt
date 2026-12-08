@@ -63,11 +63,12 @@ fun PracticeScreen(repo: Repository, onBack: () -> Unit) {
                 CircularProgressIndicator()
             }
             vm.questions.isEmpty() -> Column(Modifier.padding(pad).padding(24.dp)) {
-                Text("No questions match that filter. Go back and choose a different type or year.")
+                Text("No questions match that filter. Go back and choose a different topic, type or year.")
             }
             else -> Column(Modifier.padding(pad).padding(16.dp).fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                     Text("Question ${vm.index + 1} of ${vm.questions.size}", style = MaterialTheme.typography.labelLarge)
+                    if (vm.topic.isNotEmpty()) Text("Topic: ${vm.topic}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                     QuestionCard(
                         q = vm.questions[vm.index],
                         picked = vm.picked[vm.index],
@@ -83,6 +84,11 @@ fun PracticeScreen(repo: Repository, onBack: () -> Unit) {
                     Button(
                         onClick = { vm.index += 1 }, enabled = vm.index < vm.questions.lastIndex, modifier = Modifier.weight(1f),
                     ) { Text("Next") }
+                }
+                if (vm.nextTopic.isNotEmpty() && vm.index == vm.questions.lastIndex) {
+                    Button(onClick = vm::goNextTopic, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                        Text("Next topic: ${vm.nextTopic}")
+                    }
                 }
             }
         }

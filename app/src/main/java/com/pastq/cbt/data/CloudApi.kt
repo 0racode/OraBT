@@ -112,6 +112,29 @@ interface CloudService {
         @Query("offset") offset: Int,
     ): okhttp3.ResponseBody
 
+    /** The topic names of one subject in syllabus order (public, read-only). [subject] is a PostgREST filter such as "eq.Biology". */
+    @GET("rest/v1/pastq_topics")
+    suspend fun topicNames(
+        @Header("apikey") key: String,
+        @Header("Authorization") auth: String,
+        @Query("select") select: String = "subject,topic,sort",
+        @Query("subject") subject: String,
+        @Query("order") order: String = "sort",
+    ): List<TopicName>
+
+    /** Ids and topics only, for one subject: lets the phone fill in topics without downloading the questions again. */
+    @GET("rest/v1/pastq_questions")
+    suspend fun topicIds(
+        @Header("apikey") key: String,
+        @Header("Authorization") auth: String,
+        @Query("select") select: String = "id,topic",
+        @Query("subject") subject: String,
+        @Query("topic") topic: String = "not.is.null",
+        @Query("order") order: String = "id",
+        @Query("limit") limit: Int,
+        @Query("offset") offset: Int,
+    ): List<IdTopic>
+
     @GET("rest/v1/pastq_questions")
     suspend fun page(
         @Header("apikey") key: String,

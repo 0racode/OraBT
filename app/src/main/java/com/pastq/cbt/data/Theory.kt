@@ -39,6 +39,8 @@ data class TheoryRow(
     val answer_image: String = "",
     val source: String = "",
     val source_url: String = "",
+    /** Syllabus topic (e.g. "Heredity And Genetics"); empty until the subject has a topic list and this question is sorted into it. */
+    val topic: String = "",
 ) {
     fun partList(): List<TheoryPart> {
         val arr = parts as? JsonArray ?: return emptyList()
@@ -95,7 +97,7 @@ object TheoryApi {
     private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true; isLenient = true }
     private val listSerializer = ListSerializer(TheoryRow.serializer())
     private const val PAGE = 1000
-    private const val INDEX_SELECT = "id,subject,exam_type,year,kind"
+    private const val INDEX_SELECT = "id,subject,exam_type,year,kind,topic"
 
     private suspend fun fetchAll(select: String, subject: String?): List<TheoryRow> = withContext(Dispatchers.IO) {
         val key = BuildConfig.SUPABASE_KEY
