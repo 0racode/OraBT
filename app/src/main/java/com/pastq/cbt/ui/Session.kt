@@ -2,6 +2,7 @@ package com.pastq.cbt.ui
 
 import com.pastq.cbt.data.QuestionEntity
 import com.pastq.cbt.data.ScoreStatus
+import com.pastq.cbt.data.TopicShow
 import kotlinx.coroutines.flow.MutableStateFlow
 
 data class ExamConfig(
@@ -31,6 +32,9 @@ object Session {
     var practiceSubject: String = ""
     var practiceType: String = ""
     var practiceYear: String = ""
+    /** Topic chosen in practice ("" = all topics) and which questions of it to show (All, Not tried yet, Got it wrong). */
+    var practiceTopic: String = ""
+    var practiceShow: TopicShow = TopicShow.All
 
     var examConfig: ExamConfig? = null
     var review: List<ReviewItem> = emptyList()

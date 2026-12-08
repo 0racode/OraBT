@@ -42,6 +42,13 @@ private val MIGRATION_4_5 = object : Migration(4, 5) {
     }
 }
 
+// Topic-by-topic practice: every question can carry the syllabus topic it belongs to.
+private val MIGRATION_5_6 = object : Migration(5, 6) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE questions ADD COLUMN topic TEXT NOT NULL DEFAULT ''")
+    }
+}
+
 class CbtApplication : Application(), ImageLoaderFactory {
     // Pictures are kept on the phone (up to 150 MB) whatever the server's cache headers say.
     override fun newImageLoader(): ImageLoader = ImageLoader.Builder(this)
@@ -53,7 +60,7 @@ class CbtApplication : Application(), ImageLoaderFactory {
 
     val repository: Repository by lazy {
         val db = Room.databaseBuilder(this, AppDatabase::class.java, "pastq.db")
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
             .build()
         Repository(this, db)
     }

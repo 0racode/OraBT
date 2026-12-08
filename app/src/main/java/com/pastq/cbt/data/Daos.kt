@@ -46,9 +46,24 @@ interface QuestionDao {
     @Query(
         "SELECT * FROM questions WHERE subject = :subject " +
             "AND (:types = '' OR instr(',' || :types || ',', ',' || type || ',') > 0) " +
-            "AND (:year = '' OR year = :year) ORDER BY RANDOM()"
+            "AND (:year = '' OR year = :year) " +
+            "AND (:topic = '' OR topic = :topic) ORDER BY RANDOM()"
     )
-    suspend fun practice(subject: String, types: String, year: String): List<QuestionEntity>
+    suspend fun practice(subject: String, types: String, year: String, topic: String): List<QuestionEntity>
+
+    /** Ids and topics of the questions that have a topic, for the same filters as [practice] (topic list with counts). */
+    @Query(
+        "SELECT id, topic FROM questions WHERE subject = :subject AND topic != '' " +
+            "AND (:types = '' OR instr(',' || :types || ',', ',' || type || ',') > 0) " +
+            "AND (:year = '' OR year = :year)"
+    )
+    suspend fun topicIds(subject: String, types: String, year: String): List<TopicId>
+
+    @Query("SELECT COUNT(*) FROM questions WHERE subject = :subject AND topic != ''")
+    suspend fun topicCount(subject: String): Int
+
+    @Query("UPDATE questions SET topic = :topic WHERE id = :id")
+    suspend fun updateTopic(id: String, topic: String)
 
     /** Random draw for exams. [types] is empty for "any" or a comma-separated list such as "utme,wassce". */
     @Query(
@@ -71,7 +86,7 @@ interface ResultDao {
     fun all(): Flow<List<ExamResultEntity>>
 }
 
-@Database(entities = [QuestionEntity::class, ExamResultEntity::class], version = 5, exportSchema = false)
+@Database(entities = [QuestionEntity::class, ExamResultEntity::class], version = 6, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun questions(): QuestionDao
     abstract fun results(): ResultDao
