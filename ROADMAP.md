@@ -185,3 +185,11 @@ Practice and Theory & practical can now be worked one syllabus topic at a time.
 - Topic search box and deep links (2026-12-06): `#/practice?subject=biology&topic=basic-ecological-concepts` (also `#/theory?...`) opens a topic directly; "Copy link to this topic" builds it. Same style as MySchool's `?topic=` links.
 
 - Biology topics now follow MySchool's syllabus-style names (2026-12-07). The keyword rules are only a fallback: Biology objective questions are being classified by reading them (pastq_set_topics). Do NOT run `pastq_assign_topics(true)` or `(true,'Biology')` again, it overwrites those AI results; use `pastq_assign_topics(false)` for rows with no topic.
+
+## Android: topic-by-topic study (branch android-topics, PR #46)
+- Done: questions carry a `topic` (Room 5 to 6); practice has a topic list (counts, search, progress, Show: All / Not tried yet / Got it wrong) and Next topic;
+  practice answers are remembered on the phone (SharedPreferences `practice_progress`); theory and practical have the same topic list with "reviewed" progress.
+  Topic names and order come from `pastq_topics` (cached daily); each subject's question topics are filled in from the cloud when the student opens it (ids and topics only), and from the bundle on upgrade.
+- Before merging PR #46: (1) the AI topic pass must be finished for every subject (workflow "AI topics"), (2) refresh the bundle's topics with `python3 tools/refresh_bundle.py --topics-only`
+  (then `BUNDLE_TOPICS_VERSION` in Repository.kt stays 1 for the first release with topics), (3) test on a phone: install over an older build (Room migration), open Practice for a subject with topics and one without.
+- Not tested on a device yet: the build compiles on GitHub (pr-check), but nobody has run it.

@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pastq.cbt.data.AuthManager
 import com.pastq.cbt.data.Repository
+import com.pastq.cbt.data.TopicShow
 import com.pastq.cbt.update.UpdateBanner
 import com.pastq.cbt.update.VersionFooter
 import kotlinx.coroutines.launch
@@ -171,7 +172,7 @@ fun HomeScreen(
 }
 
 @Composable
-fun PracticeSetupScreen(repo: Repository, onStart: () -> Unit, onBack: () -> Unit) {
+fun PracticeSetupScreen(repo: Repository, onStart: () -> Unit, onTopics: () -> Unit, onBack: () -> Unit) {
     val counts by repo.subjectCounts.collectAsStateWithLifecycle(initialValue = emptyList())
     var subject by remember { mutableStateOf("") }
     var selectedTypes by remember { mutableStateOf(setOf<String>()) }
@@ -181,6 +182,7 @@ fun PracticeSetupScreen(repo: Repository, onStart: () -> Unit, onBack: () -> Uni
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var fetching by remember { mutableStateOf(false) }
+    var starting by remember { mutableStateOf(false) }
 
     LaunchedEffect(subject) {
         selectedTypes = emptySet(); year = ""
@@ -219,15 +221,24 @@ fun PracticeSetupScreen(repo: Repository, onStart: () -> Unit, onBack: () -> Uni
                         modifier = Modifier.weight(1f),
                     ) { Text(if (fetching) "Fetching..." else "Get more online") }
                     Button(
-                        enabled = subject.isNotEmpty(),
+                        enabled = subject.isNotEmpty() && !starting,
                         onClick = {
                             Session.practiceSubject = subject
                             Session.practiceType = selectedTypes.sorted().joinToString(",")
                             Session.practiceYear = year
-                            onStart()
+                            Session.practiceTopic = ""
+                            Session.practiceShow = TopicShow.All
+                            scope.launch {
+                                starting = true
+                                // Quietly bring the topics up to date (once a day per subject; skipped when offline).
+                                kotlinx.coroutines.withTimeoutOrNull(8_000) { repo.refreshTopics(subject) }
+                                val hasTopics = repo.hasTopics(subject)
+                                starting = false
+                                if (hasTopics) onTopics() else onStart()
+                            }
                         },
                         modifier = Modifier.weight(1f),
-                    ) { Text("Start practice") }
+                    ) { Text(if (starting) "Loading…" else "Start practice") }
                 }
             }
         },

@@ -41,6 +41,11 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.pastq.cbt.data.TheoryApi
+import com.pastq.cbt.data.TheoryProgress
+import com.pastq.cbt.data.TopicOrder
+import com.pastq.cbt.data.TopicStat
+import com.pastq.cbt.data.nextTopicAfter
+import com.pastq.cbt.data.orderTopics
 import com.pastq.cbt.data.TheoryRow
 import com.pastq.cbt.data.examTypeLabel
 import kotlinx.coroutines.launch
@@ -82,6 +87,20 @@ fun TheoryScreen(onBack: () -> Unit) {
     var year by remember { mutableStateOf("") }
     var list by remember { mutableStateOf<List<TheoryRow>>(emptyList()) }
     var pos by remember { mutableIntStateOf(0) }
+    var topic by remember { mutableStateOf("") }
+    var allRows by remember { mutableStateOf<List<TheoryRow>>(emptyList()) }
+    var topicOrder by remember { mutableStateOf<List<String>>(emptyList()) }
+    val progress = remember { TheoryProgress(context) }
+    var reviewed by remember { mutableStateOf(progress.reviewed()) }
+
+    // Keep the topics in syllabus order (a saved copy works offline).
+    LaunchedEffect(subject) {
+        if (subject.isNotEmpty()) {
+            topicOrder = TopicOrder.get(context, subject)
+            TopicOrder.refresh(context, subject)
+            topicOrder = TopicOrder.get(context, subject)
+        }
+    }
 
     LaunchedEffect(reload) {
         loading = true; error = null
@@ -98,8 +117,18 @@ fun TheoryScreen(onBack: () -> Unit) {
         stage = if (stage == TheoryStage.Question) TheoryStage.List else TheoryStage.Setup
     }
 
-    fun matches(r: TheoryRow) =
+    fun matchesNoTopic(r: TheoryRow) =
         (kind.isEmpty() || r.kind == kind) && (examType.isEmpty() || r.exam_type == examType) && (year.isEmpty() || r.year == year)
+
+    fun matches(r: TheoryRow) = matchesNoTopic(r) && (topic.isEmpty() || r.topic == topic)
+
+    // Topics of this subject (under the paper, exam type and year chosen), in syllabus order, with how many answers were looked at.
+    val topicStats: List<TopicStat> = if (subject.isEmpty()) emptyList() else orderTopics(
+        index.filter { it.subject == subject && it.topic.isNotEmpty() && matchesNoTopic(it) }
+            .groupBy { it.topic }
+            .map { (name, rows) -> rows.count { it.id in reviewed }.let { seen -> TopicStat(name, rows.size, seen, seen) } },
+        { it.name }, topicOrder,
+    )
 
     when (stage) {
         TheoryStage.Setup -> {
@@ -118,7 +147,8 @@ fun TheoryScreen(onBack: () -> Unit) {
                                 scope.launch {
                                     starting = true
                                     try {
-                                        list = TheoryApi.subject(context, subject).filter(::matches)
+                                        allRows = TheoryApi.subject(context, subject)
+                                        list = allRows.filter(::matches)
                                         pos = 0
                                         stage = TheoryStage.List
                                     } catch (e: Exception) {
@@ -155,7 +185,7 @@ fun TheoryScreen(onBack: () -> Unit) {
                                     subjects.forEach { (name, count) ->
                                         FilterChip(
                                             selected = subject == name,
-                                            onClick = { subject = name; kind = ""; examType = ""; year = "" },
+                                            onClick = { subject = name; kind = ""; examType = ""; year = ""; topic = "" },
                                             label = { Text("$name ($count)") },
                                         )
                                     }
@@ -185,6 +215,13 @@ fun TheoryScreen(onBack: () -> Unit) {
                                             years.forEach { y -> FilterChip(selected = year == y, onClick = { year = y }, label = { Text(y) }) }
                                         }
                                     }
+                                    if (topicStats.isNotEmpty()) {
+                                        Text("Topic", style = MaterialTheme.typography.titleMedium)
+                                        TopicPicker(
+                                            stats = topicStats, selected = topic, allLabel = "All topics", reviewedWord = true,
+                                            show = null, onShow = {}, onPick = { topic = it },
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -205,10 +242,21 @@ fun TheoryScreen(onBack: () -> Unit) {
                         val text = Html.plain(q.question.ifBlank { q.partList().firstOrNull()?.text.orEmpty() }).replace(Regex("\\s+"), " ").trim()
                         Card(Modifier.fillMaxWidth().clickable { pos = i; stage = TheoryStage.Question }) {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(metaOf(q), fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
+                                Text((if (q.id in reviewed) "✓ " else "") + metaOf(q), fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
                                 Text(if (text.length > 120) text.take(120) + "…" else text, style = MaterialTheme.typography.bodySmall)
                             }
                         }
+                    }
+                    val next = nextTopicAfter(topicStats.map { it.name }, topic)
+                    if (next.isNotEmpty()) item {
+                        Button(
+                            onClick = {
+                                topic = next
+                                list = allRows.filter { matchesNoTopic(it) && it.topic == next }
+                                pos = 0
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("Next topic: $next") }
                     }
                 }
             }
@@ -219,12 +267,13 @@ fun TheoryScreen(onBack: () -> Unit) {
             onPos = { pos = it },
             onBack = { stage = TheoryStage.List },
             title = subject,
+            onShown = { id -> progress.markReviewed(id); reviewed = reviewed + id },
         )
     }
 }
 
 @Composable
-private fun TheoryQuestion(list: List<TheoryRow>, pos: Int, onPos: (Int) -> Unit, onBack: () -> Unit, title: String) {
+private fun TheoryQuestion(list: List<TheoryRow>, pos: Int, onPos: (Int) -> Unit, onBack: () -> Unit, title: String, onShown: (String) -> Unit) {
     val base = list[pos]
     // The answer is hidden again whenever the student moves to another question.
     var shown by remember(base.id) { mutableStateOf(false) }
@@ -242,6 +291,7 @@ private fun TheoryQuestion(list: List<TheoryRow>, pos: Int, onPos: (Int) -> Unit
                 if (shown) OutlinedButton(onClick = { shown = false }, modifier = Modifier.fillMaxWidth()) { Text("Hide answer") }
                 else Button(onClick = {
                     shown = true
+                    onShown(base.id)
                     if (!base.hasAnswer() && base.image.isBlank() && asked == null && !asking) {
                         asking = true
                         scope.launch { asked = TheoryApi.ask(base.id) ?: com.pastq.cbt.data.TheoryAsk(pending = true, reason = "offline"); asking = false }
@@ -259,6 +309,7 @@ private fun TheoryQuestion(list: List<TheoryRow>, pos: Int, onPos: (Int) -> Unit
                 Text("${pos + 1} of ${list.size}", style = MaterialTheme.typography.bodySmall)
                 Text(metaOf(q), style = MaterialTheme.typography.bodySmall)
             }
+            if (q.topic.isNotBlank()) Text("Topic: ${q.topic}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
             if (q.specimens.isNotBlank()) {
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {

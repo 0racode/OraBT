@@ -16,6 +16,7 @@ import com.pastq.cbt.data.ScoreStatus
 import com.pastq.cbt.data.SubmitRequest
 import com.pastq.cbt.data.QuestionEntity
 import com.pastq.cbt.data.Repository
+import com.pastq.cbt.data.TopicShow
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -28,15 +29,53 @@ class PracticeViewModel(private val repo: Repository) : ViewModel() {
     var index by mutableIntStateOf(0)
     val picked: SnapshotStateMap<Int, Char> = mutableStateMapOf()
 
+    /** The topic being practised ("" = all topics) and the topic after it in the syllabus ("" = none). */
+    var topic by mutableStateOf(Session.practiceTopic)
+        private set
+    var nextTopic by mutableStateOf("")
+        private set
+    private var show = Session.practiceShow
+
     init {
+        load()
+    }
+
+    private fun load() {
         viewModelScope.launch {
-            questions = repo.practice(Session.practiceSubject, Session.practiceType, Session.practiceYear)
+            loading = true
+            val subject = Session.practiceSubject
+            var list = repo.practice(subject, Session.practiceType, Session.practiceYear, topic)
+            if (show != TopicShow.All) {
+                val progress = repo.progressMap()
+                list = when (show) {
+                    TopicShow.New -> list.filter { !progress.containsKey(it.id) }
+                    TopicShow.Missed -> list.filter { progress[it.id] == false }
+                    TopicShow.All -> list
+                }
+            }
+            nextTopic = repo.nextTopic(subject, Session.practiceType, Session.practiceYear, topic)
+            picked.clear()
+            index = 0
+            questions = list
             loading = false
         }
     }
 
     fun pick(letter: Char) {
-        if (picked[index] == null) picked[index] = letter
+        if (picked[index] != null) return
+        picked[index] = letter
+        val q = questions[index]
+        repo.recordAnswer(q.id, letter == q.answer.trim().lowercase().firstOrNull())
+    }
+
+    /** Moves on to the next topic of the syllabus, starting with all its questions. */
+    fun goNextTopic() {
+        if (nextTopic.isEmpty()) return
+        topic = nextTopic
+        show = TopicShow.All
+        Session.practiceTopic = topic
+        Session.practiceShow = TopicShow.All
+        load()
     }
 }
 

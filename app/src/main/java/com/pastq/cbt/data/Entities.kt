@@ -28,6 +28,8 @@ data class QuestionEntity(
     @SerialName("review_status") @ColumnInfo(defaultValue = "'unchecked'") val reviewStatus: String = "unchecked",
     /** Picture URL(s) for questions that need a diagram, one per line. */
     @ColumnInfo(defaultValue = "''") val image: String = "",
+    /** Syllabus topic of the question (e.g. "Basic Ecological Concepts"); empty when the subject has no topic list or the phone has not got it yet. */
+    @ColumnInfo(defaultValue = "''") val topic: String = "",
 ) {
     fun optionText(letter: Char): String = when (letter) {
         'a' -> a
@@ -52,3 +54,6 @@ data class ExamResultEntity(
 )
 
 data class SubjectCount(val subject: String, val count: Int)
+
+/** A question's id and topic only (used to count and order topics without loading whole questions). */
+data class TopicId(val id: String, val topic: String)
