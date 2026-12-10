@@ -82,6 +82,58 @@ function rich(input) {
   }
   return out + richText(src.slice(pos));
 }
+/* ---------- "Explain this answer" (same server explanation the Android app uses) ---------- */
+const EXPLAIN_URL = 'https://wyzswbklytklzbcmihsh.supabase.co/functions/v1/explain-question';
+const EXPLAIN_KEY = 'sb_publishable_E21JIx3tbNTX9K3bhR6Ieg_fZRL1xqj'; // public, same key as the apps
+const EXPL = store.get('explain', {});   // question id -> reply; kept so a saved explanation also opens offline
+const EXPL_BUSY = new Set();
+const EXPL_ERR = {};
+const explainSource = (r) => (r.source === 'bank' ? 'Explanation from the question bank.' : 'AI tutor explanation. Double-check important points with your teacher.');
+function explainInner(id) {
+  const r = EXPL[id];
+  if (r) {
+    const sug = r.ai_answer ? ` (it suggests ${esc(String(r.ai_answer).toUpperCase())})` : '';
+    return `${r.agrees === false ? `<div class="note warn"><b>Heads up:</b> the AI check couldn't confirm the listed answer${sug}. This question is flagged for review, so treat it with care.</div>` : ''}
+      <div class="note info"><b>Explanation</b><br>${rich(r.explanation)}<br><span class="muted small">${explainSource(r)}</span></div>`;
+  }
+  if (EXPL_BUSY.has(id)) return '<p class="muted small" role="status">Thinking…</p>';
+  return `${EXPL_ERR[id] ? `<p class="note bad small">${esc(EXPL_ERR[id])}</p>` : ''}
+    <button data-act="explain" data-v="${esc(id)}">${EXPL_ERR[id] ? 'Try again' : 'Explain this answer'}</button>`;
+}
+/** Explanation for one question: the one saved with it when it is long enough, otherwise an "Explain this answer" button. */
+function explainBox(id, solution) {
+  const sol = String(solution || '').trim();
+  const own = sol ? `<div class="note info"><b>Explanation</b><br>${rich(sol)}</div>` : '';
+  if (sol.length >= 20 || !id || !/^[a-z]+-?\d+$/.test(String(id))) return own;
+  return `${own}<div class="explain" data-qid="${esc(id)}">${explainInner(id)}</div>`;
+}
+function paintExplain(id) { // refresh only the explanation box, so the page, scroll position and timers stay as they are
+  document.querySelectorAll('.explain').forEach((n) => { if (n.dataset.qid === id) n.innerHTML = explainInner(id); });
+}
+async function loadExplanation(id) {
+  if (EXPL[id] || EXPL_BUSY.has(id)) return;
+  EXPL_BUSY.add(id); delete EXPL_ERR[id]; paintExplain(id);
+  try {
+    const res = await fetch(EXPLAIN_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', apikey: EXPLAIN_KEY, Authorization: 'Bearer ' + EXPLAIN_KEY },
+      body: JSON.stringify({ id }),
+    });
+    let body = {};
+    try { body = await res.json(); } catch (e) { /* not JSON */ }
+    if (res.ok && body && String(body.explanation || '').trim()) {
+      EXPL[id] = body;
+      const keys = Object.keys(EXPL);
+      if (keys.length > 300) delete EXPL[keys[0]]; // keep the saved copy small
+      store.set('explain', EXPL);
+    } else {
+      EXPL_ERR[id] = (body && body.error) || 'No explanation available for this question.';
+    }
+  } catch (e) {
+    EXPL_ERR[id] = navigator.onLine === false ? "You're offline. Connect to the internet to get an explanation." : 'Could not get an explanation. Check your connection and try again.';
+  }
+  EXPL_BUSY.delete(id); paintExplain(id);
+}
 /** Picture links (one per line) saved with a question. Only https links are used. */
 function picsHtml(q) {
   return String((q && q.image) || '').split('\n').map((u) => u.trim()).filter((u) => /^https:\/\//.test(u))
@@ -310,7 +362,7 @@ function practiceRun() {
   }).join('');
   const feedback = picked
     ? `<div class="note ${picked === right ? 'good' : 'bad'}">${picked === right ? 'Correct!' : `Wrong. The answer is ${right ? right.toUpperCase() : '?'}.`}</div>
-       ${q.solution && q.solution.trim() ? `<div class="note info"><b>Explanation</b><br>${rich(q.solution)}</div>` : ''}` : '';
+       ${explainBox(q.id, q.solution)}` : '';
   return `${bar(S.practice.subject, '#/practice')}<div class="page">
     <div class="progress"><i style="width:${pct(p.i + 1, p.list.length)}%"></i></div>
     <div class="qmeta"><span>Question ${p.i + 1} of ${p.list.length}</span><span>${[typeLabel(q.type), q.year].filter(Boolean).join(' · ')}</span></div>
@@ -549,7 +601,7 @@ function reviewView() {
       ${r.q.section && r.q.section.trim() ? `<div class="section">${rich(r.q.section)}</div>` : ''}
       <div class="qtext" style="font-size:1rem">${rich(r.q.question)}</div>${picsHtml(r.q)}
       ${optionsOf(r.q).map((l) => `<div class="opt ${l === right ? 'right' : l === r.picked ? 'wrong' : ''}"><span class="l">${l.toUpperCase()}</span><span>${rich(r.q[l])}</span></div>`).join('')}
-      ${r.q.solution && r.q.solution.trim() ? `<div class="note info"><b>Explanation</b><br>${rich(r.q.solution)}</div>` : ''}</div>`;
+      ${explainBox(r.q.id, r.q.solution)}</div>`;
     }).join('') : '<p class="muted">No questions in this filter.</p>'}</div>`;
 }
 function pastResults() {
@@ -655,6 +707,7 @@ const ACTIONS = {
     if (!o) return;
     S.outcome = o; S.review = []; go('#/result');
   },
+  explain: (el) => { loadExplanation(el.dataset.v); },
   clearResults: () => { if (confirm('Delete all saved results from this phone?')) { store.del('results'); route(); } },
 };
 function keepTimerRender(keep) { route(keep); } // route() restarts the timer for the exam screen

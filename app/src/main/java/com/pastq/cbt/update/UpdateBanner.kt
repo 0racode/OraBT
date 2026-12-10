@@ -30,6 +30,14 @@ private fun BannerCard(content: @Composable () -> Unit) {
     }
 }
 
+/** Size in MB for the update card, e.g. "42.7 MB". Empty when GitHub did not report a size. */
+internal fun formatMb(bytes: Long): String =
+    if (bytes <= 0) "" else String.format(java.util.Locale.US, "%.1f MB", bytes / 1_048_576.0)
+
+/** A "Size: 42.7 MB" style line, or null when GitHub did not report a size. */
+private fun sizeLine(prefix: String, bytes: Long): String? =
+    formatMb(bytes).takeIf { it.isNotEmpty() }?.let { "$prefix$it" }
+
 /** Shows the current update status, if there is anything to say. */
 @Composable
 fun UpdateBanner(modifier: Modifier = Modifier) {
@@ -38,6 +46,7 @@ fun UpdateBanner(modifier: Modifier = Modifier) {
         when (val s = state) {
             is UpdateState.Available -> BannerCard {
                 Text("Update available: ${s.info.name}", style = MaterialTheme.typography.titleSmall)
+                sizeLine("Download size: ", s.info.size)?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
                 if (s.info.notes.isNotBlank()) Text(s.info.notes.lines().first(), style = MaterialTheme.typography.bodySmall)
                 Button(onClick = { Updater.startUpdate() }) { Text("Update now") }
             }
@@ -53,10 +62,18 @@ fun UpdateBanner(modifier: Modifier = Modifier) {
             is UpdateState.Downloading -> BannerCard {
                 Text("Downloading update... ${s.percent}%", style = MaterialTheme.typography.titleSmall)
                 LinearProgressIndicator(progress = { s.percent / 100f }, modifier = Modifier.fillMaxWidth())
+                if (s.info.size > 0) {
+                    val done = s.info.size * s.percent / 100
+                    Text(
+                        "${formatMb(done)} of ${formatMb(s.info.size)}",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
                 Text("You can leave the app; the download keeps going.", style = MaterialTheme.typography.bodySmall)
             }
             is UpdateState.Ready -> BannerCard {
                 Text("Update downloaded", style = MaterialTheme.typography.titleSmall)
+                sizeLine("Size: ", s.info.size)?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                 Button(onClick = { Updater.installNow() }) { Text("Install now") }
             }
             is UpdateState.Failed -> BannerCard {
