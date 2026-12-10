@@ -339,7 +339,7 @@ function reviewCard(item, n) {
       return `<div class="opt ${l === correct ? 'right' : l === picked ? 'wrong' : ''}"><span class="l">${l.toUpperCase()}</span><span>${rich(item[l])}<b>${tag}</b></span></div>`;
     }).join('')}
     ${!picked ? '<p class="muted small">You did not answer this question.</p>' : ''}
-    ${item.explanation && item.explanation.trim() ? `<div class="note info"><b>Explanation</b><br>${rich(item.explanation)}</div>` : ''}</div>`;
+    ${item.explanation && item.explanation.trim() ? `<div class="note info"><b>Explanation</b><br>${rich(item.explanation)}</div>` : explainBox(item.qid, '')}</div>`;
 }
 function boardRow(r) {
   return `<div class="card row" style="${r.you ? 'border-color:var(--brand);background:var(--brand-soft)' : ''}">
