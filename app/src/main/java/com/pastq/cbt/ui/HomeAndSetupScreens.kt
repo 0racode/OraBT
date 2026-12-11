@@ -4,6 +4,10 @@ package com.pastq.cbt.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.height
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.clickable
@@ -126,47 +130,71 @@ fun HomeScreen(
         repo.autoRefreshReviewStatus()
     }
     Scaffold { pad ->
-        Column(
-            Modifier.fillMaxSize().padding(pad).padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            UpdateBanner()
-            Text("PastQ CBT", style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.primary)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(Modifier.width(22.dp).height(1.5.dp).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)))
-                Text(
-                    "by Oracle",
-                    style = MaterialTheme.typography.titleMedium.copy(letterSpacing = 3.sp),
-                    fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
-                )
-                Box(Modifier.width(22.dp).height(1.5.dp).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)))
-            }
-            Text("UTME, WASSCE & Post-UTME past questions", style = MaterialTheme.typography.bodyLarge)
-            if (seeding) {
-                CircularProgressIndicator()
-                Text("Setting up your questions (first launch only)...")
-            } else {
-                Text("${counts.sumOf { it.count }} questions in ${counts.size} subjects, available offline")
-                Button(onClick = onPractice, modifier = Modifier.fillMaxWidth()) { Text("Practice by subject") }
-                Button(onClick = onExam, modifier = Modifier.fillMaxWidth()) { Text("Take a timed CBT exam") }
-                OutlinedButton(onClick = onTheory, modifier = Modifier.fillMaxWidth()) { Text("Theory & practical questions") }
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedButton(onClick = onLeaderboard, modifier = Modifier.weight(1f)) { Text("Leaderboard") }
-                    OutlinedButton(onClick = onAccount, modifier = Modifier.weight(1f)) {
-                        Text(if (account == null) "Sign in" else "Profile")
+        // The page scrolls whenever it does not fit (small phones, large font size, landscape), and on wide screens
+        // (tablets, foldables) the content is kept to a readable width, with the secondary buttons in two columns.
+        BoxWithConstraints(Modifier.fillMaxSize().padding(pad)) {
+            val screenHeight = maxHeight
+            val wide = maxWidth >= 600.dp
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Column(
+                    Modifier
+                        .widthIn(max = if (wide) 640.dp else 480.dp)
+                        .fillMaxWidth()
+                        .heightIn(min = screenHeight)
+                        .padding(horizontal = 24.dp, vertical = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    UpdateBanner()
+                    Text("PastQ CBT", style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.primary)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(Modifier.width(22.dp).height(1.5.dp).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)))
+                        Text(
+                            "by Oracle",
+                            style = MaterialTheme.typography.titleMedium.copy(letterSpacing = 3.sp),
+                            fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
+                        )
+                        Box(Modifier.width(22.dp).height(1.5.dp).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)))
                     }
+                    Text("UTME, WASSCE & Post-UTME past questions", style = MaterialTheme.typography.bodyLarge)
+                    if (seeding) {
+                        CircularProgressIndicator()
+                        Text("Setting up your questions (first launch only)...")
+                    } else {
+                        Text("${counts.sumOf { it.count }} questions in ${counts.size} subjects, available offline")
+                        Button(onClick = onPractice, modifier = Modifier.fillMaxWidth()) { Text("Practice by subject") }
+                        Button(onClick = onExam, modifier = Modifier.fillMaxWidth()) { Text("Take a timed CBT exam") }
+                        OutlinedButton(onClick = onTheory, modifier = Modifier.fillMaxWidth()) { Text("Theory & practical questions") }
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            OutlinedButton(onClick = onLeaderboard, modifier = Modifier.weight(1f)) { Text("Leaderboard") }
+                            OutlinedButton(onClick = onAccount, modifier = Modifier.weight(1f)) {
+                                Text(if (account == null) "Sign in" else "Profile")
+                            }
+                        }
+                        if (wide) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                OutlinedButton(onClick = onLive, modifier = Modifier.weight(1f)) { Text("Join a live test") }
+                                OutlinedButton(onClick = onHistory, modifier = Modifier.weight(1f)) { Text("My results") }
+                            }
+                        } else {
+                            OutlinedButton(onClick = onLive, modifier = Modifier.fillMaxWidth()) { Text("Join a live test") }
+                            OutlinedButton(onClick = onHistory, modifier = Modifier.fillMaxWidth()) { Text("My results") }
+                        }
+                        OutlinedButton(onClick = onDownload, modifier = Modifier.fillMaxWidth()) { Text("Download more questions") }
+                        Text(
+                            "Past questions courtesy of MySchool (myschool.ng), Nigerianscholar (Ulearngo, app.ulearngo.com), ALOC, NaijaPrep and ExamWiseNG. PastQ CBT is free and has no ads.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    VersionFooter()
                 }
-                OutlinedButton(onClick = onLive, modifier = Modifier.fillMaxWidth()) { Text("Join a live test") }
-                OutlinedButton(onClick = onHistory, modifier = Modifier.fillMaxWidth()) { Text("My results") }
-                OutlinedButton(onClick = onDownload, modifier = Modifier.fillMaxWidth()) { Text("Download more questions") }
-                Text(
-                    "Past questions courtesy of MySchool (myschool.ng), Nigerianscholar (Ulearngo, app.ulearngo.com), ALOC, NaijaPrep and ExamWiseNG. PastQ CBT is free and has no ads.",
-                    style = MaterialTheme.typography.bodySmall,
-                )
             }
-            VersionFooter()
         }
     }
 }

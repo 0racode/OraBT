@@ -1,0 +1,452 @@
+name: Yearly question check
+
+# Looks for NEW past questions after the exam seasons and loads them, with no one having to remember.
+#
+# WHAT IT DOES (in this order, one collector at a time, never two at once)
+#   1. MySchool objective questions  (JAMB/UTME, WAEC, NECO)      -> imported through the pastq-import function (duplicates ignored)
+#   2. MySchool theory + practical questions                         -> tools/import_theory.py --apply
+#   3. WAEC e-learning (theory, practical, examiner's answers)       -> tools/merge_waec.py --apply (adds, never deletes)
+#   4. New questions with no topic get one (pastq_assign_topics, fills empty topics only, never overwrites a topic).
+# Only the CURRENT and the PREVIOUS year are looked at, and pages already collected on the `collected` branch are skipped, so a run
+# that finds nothing new takes mostly list pages and ends green with no commit and no import.
+#
+# WHEN (cron is UTC; Nigeria is UTC+1, so 03:00 UTC = 04:00 in Lagos, when both sites are quiet)
+#   Weekly,  Wednesdays 03:00 UTC, June to November:  UTME (Apr-May), WASSCE for school candidates (May-Jun), NECO (Jun-Jul) and
+#            their questions/answers appear on the sites in the weeks afterwards; Post-UTME runs Aug-Oct; WAEC's second series
+#            (private candidates) runs Aug-Nov, so the autumn needs regular looks.
+#   Monthly, the 1st at 03:00 UTC, December to May: a cheap safety net for late uploads and corrections.
+#   Wednesday on purpose: the web app rebuilds itself every Sunday 02:30 UTC (web.yml), so new questions reach the web within days.
+#   A manual run ("Run workflow") can be started any time, with a years override and a dry-run switch.
+#
+# THINGS TO KNOW
+#   * GitHub only runs schedules from the default branch, and switches them OFF in a public repository after 60 days without
+#     repository activity. If that ever happens, open the Actions tab and press "Enable workflow" (or run it once by hand).
+#   * Politeness is the collectors' own: written permission from MySchool, honest User-Agent, one request every 3-3.5 s, a time
+#     limit per collector (max_minutes). This workflow waits (up to an hour) while any of the manual collect-* workflows is
+#     running, and skips the week if they are still busy. It cannot stop someone starting a manual collector in the middle of a run.
+#   * Importing theory/WAEC rows needs the repository secret SUPABASE_SERVICE_KEY (same as import-theory.yml and merge-waec.yml).
+#     Without it those two sources are collected into a downloadable artifact only (NOT saved on the `collected` branch, so the
+#     next run collects them again) and the run says so. MySchool objective questions need no secret.
+#   * A source is saved on the `collected` branch only AFTER its import worked. If an import fails the run turns red and the next run
+#     tries the same questions again.
+#   * NOT automatic, on purpose (nothing here edits app code or publishes an APK): refreshing the questions bundled inside the app
+#     ("Refresh app bundle" workflow, then review/merge its branch) and the AI answer check of new questions (verify-bank job).
+on:
+  schedule:
+    - cron: '0 3 * 6-11 3'
+    - cron: '0 3 1 12,1-5 *'
+  workflow_dispatch:
+    inputs:
+      sources:
+        description: "Which sources: all, or any of: objective theory waec (space separated)"
+        required: false
+        default: "all"
+      years:
+        description: "Years to look at, space separated. Empty = this year and last year"
+        required: false
+        default: ""
+      apply:
+        description: "yes = import what is found; no = dry run (collect and report only, nothing saved or imported)"
+        required: true
+        default: "yes"
+      max_minutes:
+        description: "Time limit per collector in minutes (theory and practical share it). 20-300"
+        required: false
+        default: "120"
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: yearly-question-check
+  cancel-in-progress: false
+
+env:
+  # Every subject the app knows (same slugs as the pastq-import function).
+  SUBJECTS: >-
+    biology chemistry physics mathematics english-language economics government commerce accounting-principles-of-accounts
+    geography literature-in-english christian-religious-knowledge-crk islamic-religious-knowledge-irk civic-education
+    agricultural-science history further-mathematics insurance animal-husbandry fine-arts music french yoruba igbo arabic
+    home-economics hausa book-keeping data-processing catering-craft-practice computer-studies marketing physical-education
+    office-practice technical-drawing food-and-nutrition home-management
+  SUPABASE_REST: https://wyzswbklytklzbcmihsh.supabase.co/rest/v1
+  PUBLIC_KEY: sb_publishable_E21JIx3tbNTX9K3bhR6Ieg_fZRL1xqj  # public, read-only (same key as the apps)
+
+jobs:
+  gate:
+    name: Plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    outputs:
+      go: ${{ steps.wait.outputs.go }}
+      years: ${{ steps.plan.outputs.years }}
+      apply: ${{ steps.plan.outputs.apply }}
+      minutes: ${{ steps.plan.outputs.minutes }}
+      do_obj: ${{ steps.plan.outputs.do_obj }}
+      do_theory: ${{ steps.plan.outputs.do_theory }}
+      do_waec: ${{ steps.plan.outputs.do_waec }}
+      has_key: ${{ steps.key.outputs.has_key }}
+    steps:
+      - name: Plan the run
+        id: plan
+        env:
+          IN_SOURCES: ${{ github.event.inputs.sources }}
+          IN_YEARS: ${{ github.event.inputs.years }}
+          IN_APPLY: ${{ github.event.inputs.apply }}
+          IN_MINUTES: ${{ github.event.inputs.max_minutes }}
+        run: |
+          set -eu
+          this=$(date -u +%Y)
+          years="${IN_YEARS:-$((this - 1)) $this}"
+          case "$years" in *[!0-9\ ]*) echo "::error::Years must be numbers separated by spaces."; exit 1;; esac
+          apply="${IN_APPLY:-yes}"
+          case "$apply" in yes|no) ;; *) echo "::error::apply must be yes or no."; exit 1;; esac
+          minutes="${IN_MINUTES:-120}"
+          case "$minutes" in *[!0-9]*|"") echo "::error::max_minutes must be a number."; exit 1;; esac
+          [ "$minutes" -lt 20 ] && minutes=20
+          [ "$minutes" -gt 300 ] && minutes=300
+          sources=" ${IN_SOURCES:-all} "
+          do_obj=false; do_theory=false; do_waec=false
+          case "$sources" in *" all "*) do_obj=true; do_theory=true; do_waec=true;; esac
+          case "$sources" in *" objective "*) do_obj=true;; esac
+          case "$sources" in *" theory "*) do_theory=true;; esac
+          case "$sources" in *" waec "*) do_waec=true;; esac
+          {
+            echo "years=$years"; echo "apply=$apply"; echo "minutes=$minutes"
+            echo "do_obj=$do_obj"; echo "do_theory=$do_theory"; echo "do_waec=$do_waec"
+          } >> "$GITHUB_OUTPUT"
+          {
+            echo "## Yearly question check"
+            echo "Years: **$years** · import: **$apply** · limit per collector: **$minutes min** · sources: objective=$do_obj theory=$do_theory waec=$do_waec"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Is the import key available?
+        id: key
+        env:
+          KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+        run: |
+          if [ -n "$KEY" ]; then echo "has_key=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_key=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Repository secret SUPABASE_SERVICE_KEY is missing: theory and WAEC questions will be collected into an artifact only, and topics will not be assigned."
+            echo "⚠️ **SUPABASE_SERVICE_KEY is missing.** Theory and WAEC questions are only reported and attached to this run; they are not imported. Add the secret (Settings → Secrets and variables → Actions) to import them." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Wait while a manual collector is running
+        id: wait
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          busy() {
+            for wf in collect-myschool.yml collect-myschool-theory.yml collect-myschool-queue.yml collect-waec.yml; do
+              for st in in_progress queued; do
+                n=$(gh api "repos/$REPO/actions/workflows/$wf/runs?status=$st&per_page=1" --jq .total_count)
+                if [ "$n" != "0" ]; then echo "$wf is $st"; return 0; fi
+              done
+            done
+            return 1
+          }
+          for i in $(seq 1 60); do
+            if ! busy; then echo "go=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+            sleep 60
+          done
+          echo "go=false" >> "$GITHUB_OUTPUT"
+          echo "A manual collector is still running after an hour; skipping this run so the sites never see two collectors at once."
+          echo "⏭️ **Skipped:** a manual collector was still running after an hour. The next scheduled run will try again." >> "$GITHUB_STEP_SUMMARY"
+
+  objective:
+    name: MySchool objective questions
+    needs: [gate]
+    if: ${{ !cancelled() && needs.gate.outputs.go == 'true' && needs.gate.outputs.do_obj == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    outputs:
+      new: ${{ steps.collect.outputs.new }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        continue-on-error: true
+        with:
+          ref: collected
+          path: known
+      - run: pip install requests beautifulsoup4
+
+      - name: Collect
+        id: collect
+        env:
+          EXAM_TYPES: "jamb waec neco"
+          YEARS: ${{ needs.gate.outputs.years }}
+          MAX_MINUTES: ${{ needs.gate.outputs.minutes }}
+          KNOWN_DIR: known/myschool
+        run: |
+          python tools/collect_myschool.py
+          n=0; [ -s out/myschool.jsonl ] && n=$(wc -l < out/myschool.jsonl)
+          echo "new=$n" >> "$GITHUB_OUTPUT"
+          if [ "$n" = "0" ]; then echo "Nothing new from MySchool (objective)." >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          python3 - >> "$GITHUB_STEP_SUMMARY" <<'PY'
+          import collections, json
+          c = collections.Counter()
+          for l in open("out/myschool.jsonl"):
+              r = json.loads(l); c[(r["subject"], r["exam_type"], r["year"])] += 1
+          print("### MySchool objective: %d new question(s) found" % sum(c.values()))
+          print("| Subject | Exam | Year | New |\n|---|---|---|---|")
+          for (s, e, y), n in sorted(c.items()):
+              print(f"| {s} | {e} | {y} | {n} |")
+          PY
+
+      - name: Dry run (nothing saved)
+        if: ${{ steps.collect.outputs.new != '0' && needs.gate.outputs.apply != 'yes' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: yearly-objective
+          path: out/myschool.jsonl
+
+      - name: Save on the collected branch
+        if: ${{ steps.collect.outputs.new != '0' && needs.gate.outputs.apply == 'yes' }}
+        id: save
+        env:
+          FILE: run-${{ github.run_id }}${{ github.run_attempt }}.jsonl
+        run: |
+          cp tools/push_collected.sh /tmp/pc.sh
+          bash /tmp/pc.sh myschool "$FILE" out/myschool.jsonl "MySchool yearly check (run ${{ github.run_id }})"
+          echo "file=$FILE" >> "$GITHUB_OUTPUT"
+
+      - name: Import into the library
+        if: ${{ steps.save.outcome == 'success' }}
+        id: imp
+        env:
+          FILE: ${{ steps.save.outputs.file }}
+        run: |
+          python3 - <<'PY'
+          import json, os, time, urllib.request
+          BASE = os.environ["SUPABASE_REST"]; KEY = os.environ["PUBLIC_KEY"]; FILE = os.environ["FILE"]
+          ids = ["ms" + str(json.loads(l)["src_id"]) for l in open("out/myschool.jsonl") if l.strip()]
+          def present():
+              n = 0
+              for i in range(0, len(ids), 150):
+                  url = f"{BASE}/pastq_questions?select=id&id=in.({','.join(ids[i:i+150])})"
+                  req = urllib.request.Request(url, headers={"apikey": KEY, "Authorization": "Bearer " + KEY, "Prefer": "count=exact", "Range": "0-0"})
+                  with urllib.request.urlopen(req, timeout=60) as r:
+                      n += int(r.headers.get("Content-Range", "*/0").split("/")[1])
+              return n
+          before = present()
+          # the import function reads the file from raw.githubusercontent.com: wait until the new file is served
+          raw = f"https://raw.githubusercontent.com/{os.environ['GITHUB_REPOSITORY']}/collected/myschool/{FILE}"
+          for _ in range(24):
+              try:
+                  with urllib.request.urlopen(raw, timeout=30) as r:
+                      if r.status == 200:
+                          break
+              except Exception as e:
+                  print("file not served yet:", e)
+              time.sleep(20)
+          req = urllib.request.Request("https://wyzswbklytklzbcmihsh.supabase.co/functions/v1/pastq-import",
+                                       data=json.dumps({"file": FILE, "mode": "full"}).encode(),
+                                       headers={"apikey": KEY, "Content-Type": "application/json"}, method="POST")
+          with urllib.request.urlopen(req, timeout=300) as r:
+              print("pastq-import answered", r.status, r.read()[:200])
+          # the function loads the file in the background: wait until the number in the library stops changing
+          prev, stable, now = -1, 0, before
+          for _ in range(40):
+              time.sleep(30)
+              now = present()
+              stable = stable + 1 if now == prev else 0
+              prev = now
+              if now >= len(ids) or (stable >= 3 and now > before):
+                  break
+          added = now - before
+          print(f"{len(ids)} collected, {before} were already in the library, {added} added")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
+              f.write(f"\n**MySchool objective import:** {len(ids)} found, **{added} added** to the library ({before} were already there).\n")
+          if added == 0 and before < len(ids):
+              raise SystemExit("Nothing arrived in the library; the file will be taken off the collected branch so the next run tries again.")
+          PY
+
+      - name: Take the file off again after a failed import
+        if: ${{ failure() && steps.imp.outcome == 'failure' }}
+        env:
+          FILE: ${{ steps.save.outputs.file }}
+        run: |
+          cp tools/push_collected.sh /tmp/pc.sh
+          bash /tmp/pc.sh --remove myschool "$FILE"
+
+  theory:
+    name: MySchool theory and practical
+    needs: [gate, objective]
+    if: ${{ !cancelled() && needs.gate.outputs.go == 'true' && needs.gate.outputs.do_theory == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    outputs:
+      new: ${{ steps.collect.outputs.new }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        continue-on-error: true
+        with:
+          ref: collected
+          path: known
+      - run: pip install requests beautifulsoup4
+
+      - name: Collect (theory, then practical)
+        id: collect
+        env:
+          YEARS: ${{ needs.gate.outputs.years }}
+          TOTAL: ${{ needs.gate.outputs.minutes }}
+          KNOWN_DIR: known/myschool-theory
+        run: |
+          half=$((TOTAL / 2))
+          KIND=theory MAX_MINUTES=$half python tools/collect_myschool_theory.py
+          if [ -f out/myschool-theory.jsonl ]; then mv out/myschool-theory.jsonl out/theory-part.jsonl; fi
+          KIND=practical MAX_MINUTES=$half python tools/collect_myschool_theory.py
+          if [ -f out/myschool-theory.jsonl ]; then mv out/myschool-theory.jsonl out/practical-part.jsonl; fi
+          cat out/theory-part.jsonl out/practical-part.jsonl 2>/dev/null > out/new-theory.jsonl || true
+          n=0; [ -s out/new-theory.jsonl ] && n=$(wc -l < out/new-theory.jsonl)
+          echo "new=$n" >> "$GITHUB_OUTPUT"
+          if [ "$n" = "0" ]; then echo "Nothing new from MySchool (theory/practical)." >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          python3 - >> "$GITHUB_STEP_SUMMARY" <<'PY'
+          import collections, json
+          c = collections.Counter()
+          for l in open("out/new-theory.jsonl"):
+              r = json.loads(l); c[(r["subject"], r.get("kind", ""), r.get("exam_type", ""), r.get("year", ""))] += 1
+          print("### MySchool theory/practical: %d new question(s) found" % sum(c.values()))
+          print("| Subject | Kind | Exam | Year | New |\n|---|---|---|---|---|")
+          for (s, k, e, y), n in sorted(c.items()):
+              print(f"| {s} | {k} | {e} | {y} | {n} |")
+          PY
+
+      - name: Check the rows (dry run)
+        if: ${{ steps.collect.outputs.new != '0' }}
+        run: python3 tools/import_theory.py out/new-theory.jsonl | tee -a /tmp/theory-check.txt
+
+      - name: Import into the library
+        id: imp
+        if: ${{ steps.collect.outputs.new != '0' && needs.gate.outputs.apply == 'yes' && needs.gate.outputs.has_key == 'true' }}
+        env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+        run: |
+          python3 tools/import_theory.py out/new-theory.jsonl --apply | tee /tmp/theory-import.txt
+          { echo; echo "**MySchool theory/practical import** (done):"; echo '```'; tail -n 25 /tmp/theory-import.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Save on the collected branch (only after a good import)
+        if: ${{ steps.imp.outcome == 'success' }}
+        run: |
+          cp tools/push_collected.sh /tmp/pc.sh
+          bash /tmp/pc.sh myschool-theory "yearly-${{ github.run_id }}-${{ github.run_attempt }}.jsonl" out/new-theory.jsonl "MySchool yearly theory/practical (run ${{ github.run_id }})"
+
+      - name: Not imported (dry run or missing key) - keep the file with this run
+        if: ${{ steps.collect.outputs.new != '0' && steps.imp.outcome != 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: yearly-theory
+          path: out/new-theory.jsonl
+
+  waec:
+    name: WAEC e-learning
+    needs: [gate, theory]
+    if: ${{ !cancelled() && needs.gate.outputs.go == 'true' && needs.gate.outputs.do_waec == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    outputs:
+      new: ${{ steps.collect.outputs.new }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        continue-on-error: true
+        with:
+          ref: collected
+          path: known
+      - run: pip install requests beautifulsoup4
+
+      - name: Collect
+        id: collect
+        env:
+          YEARS: ${{ needs.gate.outputs.years }}
+          MAX_MINUTES: ${{ needs.gate.outputs.minutes }}
+          KNOWN_DIR: known/waec
+          SUBJECTS: ""   # empty = every subject in the app's list (the workflow-level SUBJECTS uses MySchool slugs, not WAEC names)
+        run: |
+          python tools/collect_waec.py
+          n=0; [ -s out/waec.jsonl ] && n=$(wc -l < out/waec.jsonl)
+          echo "new=$n" >> "$GITHUB_OUTPUT"
+          if [ "$n" = "0" ]; then echo "Nothing new from WAEC e-learning." >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          python3 - >> "$GITHUB_STEP_SUMMARY" <<'PY'
+          import collections, json
+          c = collections.Counter()
+          for l in open("out/waec.jsonl"):
+              r = json.loads(l); c[(r["subject"], r.get("kind", ""), r.get("year", ""))] += 1
+          print("### WAEC e-learning: %d new question page(s) found" % sum(c.values()))
+          print("| Subject | Kind | Year | New |\n|---|---|---|---|")
+          for (s, k, y), n in sorted(c.items()):
+              print(f"| {s} | {k} | {y} | {n} |")
+          PY
+
+      - name: Check the rows (dry run)
+        if: ${{ steps.collect.outputs.new != '0' }}
+        run: python3 tools/merge_waec.py out/waec.jsonl | tail -n 40
+
+      - name: Merge into the library
+        id: imp
+        if: ${{ steps.collect.outputs.new != '0' && needs.gate.outputs.apply == 'yes' && needs.gate.outputs.has_key == 'true' }}
+        env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+        run: |
+          python3 tools/merge_waec.py out/waec.jsonl --apply | tee /tmp/waec-merge.txt
+          { echo; echo "**WAEC merge** (done):"; echo '```'; tail -n 25 /tmp/waec-merge.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Save on the collected branch (only after a good merge)
+        if: ${{ steps.imp.outcome == 'success' }}
+        run: |
+          cp tools/push_collected.sh /tmp/pc.sh
+          bash /tmp/pc.sh waec "yearly-${{ github.run_id }}-${{ github.run_attempt }}.jsonl" out/waec.jsonl "WAEC yearly check (run ${{ github.run_id }})"
+
+      - name: Not merged (dry run or missing key) - keep the file with this run
+        if: ${{ steps.collect.outputs.new != '0' && steps.imp.outcome != 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: yearly-waec
+          path: out/waec.jsonl
+
+  finish:
+    name: Topics and wrap-up
+    needs: [gate, objective, theory, waec]
+    if: ${{ !cancelled() && needs.gate.outputs.go == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Give new questions a topic
+        env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          APPLY: ${{ needs.gate.outputs.apply }}
+          NEW_OBJ: ${{ needs.objective.outputs.new }}
+          NEW_THEORY: ${{ needs.theory.outputs.new }}
+          NEW_WAEC: ${{ needs.waec.outputs.new }}
+        run: |
+          total=$(( ${NEW_OBJ:-0} + ${NEW_THEORY:-0} + ${NEW_WAEC:-0} ))
+          if [ "$total" = "0" ]; then
+            echo "### Result: nothing new this time. No import, no changes." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [ "$APPLY" != "yes" ]; then
+            echo "### Result: dry run. $total new question(s) found; nothing was saved or imported." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [ -z "$SUPABASE_SERVICE_KEY" ]; then
+            echo "### Result: $total new question(s) found. MySchool objective questions were imported; theory/WAEC ones were not (no SUPABASE_SERVICE_KEY), and topics were not assigned." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          # p_all=false: only questions with NO topic yet get one; topics that are already set are never changed.
+          out=$(curl -sS -f -m 120 -X POST "$SUPABASE_REST/rpc/pastq_assign_topics" \
+            -H "apikey: $SUPABASE_SERVICE_KEY" -H "Authorization: Bearer $SUPABASE_SERVICE_KEY" \
+            -H "Content-Type: application/json" -d '{"p_all": false}')
+          echo "Topics assigned: $out"
+          {
+            echo "### Result: new questions loaded"
+            echo "Topics given to questions that had none: \`$out\`"
+            echo
+            echo "**Still manual (on purpose):**"
+            echo "- The web app picks the new questions up at its next Sunday rebuild (or run *Publish web app* now)."
+            echo "- Questions bundled inside the Android app: run *Refresh app bundle*, then review and merge its branch."
+            echo "- New objective questions start as *unchecked*; the AI answer check (verify-bank) reviews them separately."
+          } >> "$GITHUB_STEP_SUMMARY"

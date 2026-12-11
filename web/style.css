@@ -133,3 +133,7 @@ label.field input[type=checkbox] { width: 22px; height: 22px; flex: none; }
 .topics + .ghost.small, .ghost.small { font-size: .85rem; }
 input.text[type=search] { margin: .2rem 0 .6rem; }
 .topic[hidden] { display: none; }
+
+/* sign-in / sign-up page: full-width fields */
+.auth .field { display: block; }
+.auth .text { width: 100%; box-sizing: border-box; }
