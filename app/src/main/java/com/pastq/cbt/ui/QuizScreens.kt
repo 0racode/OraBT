@@ -47,6 +47,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.pastq.cbt.data.LiveManager
+import com.pastq.cbt.data.LiveResults
 import com.pastq.cbt.data.Repository
 import com.pastq.cbt.data.ScoreStatus
 import java.text.DateFormat
@@ -331,11 +333,33 @@ fun ResultScreen(onHome: () -> Unit, onAccount: () -> Unit) {
 @Composable
 fun HistoryScreen(repo: Repository, onBack: () -> Unit) {
     val results by repo.results.collectAsStateWithLifecycle(initialValue = emptyList())
+    val liveSaved = remember { runCatching { LiveManager.savedResults() }.getOrDefault(emptyList()) }
+    var opened by remember { mutableStateOf<LiveResults?>(null) }
+    val shown = opened
+    if (shown != null) {
+        LiveResultsContent(shown, onBack = { opened = null }, saved = true)
+        return
+    }
     Scaffold(topBar = { BackBar("My results", onBack) }) { pad ->
-        if (results.isEmpty()) {
+        if (results.isEmpty() && liveSaved.isEmpty()) {
             Column(Modifier.padding(pad).padding(24.dp)) { Text("No exams taken yet. Results are kept for 7 days.") }
         } else {
             LazyColumn(Modifier.padding(pad).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(liveSaved) { sv ->
+                    val lr = sv.r
+                    val pct = if (lr.total == 0) 0 else lr.correct * 100 / lr.total
+                    Card(Modifier.fillMaxWidth().clickable { opened = lr }) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("$pct%  (${lr.correct}/${lr.total})  ·  Live test", style = MaterialTheme.typography.titleMedium)
+                            Text(lr.title.ifBlank { "Live test" }, style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                DateFormat.getDateTimeInstance().format(Date(sv.at)) + " · Tap to see questions and corrections",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
                 items(results) { r ->
                     val pct = if (r.total == 0) 0 else r.correct * 100 / r.total
                     Card(Modifier.fillMaxWidth()) {

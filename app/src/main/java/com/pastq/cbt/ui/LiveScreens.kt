@@ -516,7 +516,7 @@ private fun LiveTest(
 }
 
 @Composable
-fun LiveResultsContent(r: LiveResults, onBack: () -> Unit) {
+fun LiveResultsContent(r: LiveResults, onBack: () -> Unit, saved: Boolean = false) {
     var subjectShown by remember { mutableStateOf("") }
     val pct = if (r.total > 0) r.correct * 100.0 / r.total else 0.0
     Scaffold(
@@ -524,8 +524,8 @@ fun LiveResultsContent(r: LiveResults, onBack: () -> Unit) {
         bottomBar = {
             BottomActionBar {
                 // While the test is still running, leaving must not forget the session or the corrections could never be shown.
-                Button(onClick = { if (r.final) LiveManager.forget(); onBack() }, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (r.final) "Done" else "Close for now")
+                Button(onClick = { if (r.final && !saved) LiveManager.forget(); onBack() }, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (saved) "Back" else if (r.final) "Done" else "Close for now")
                 }
             }
         },

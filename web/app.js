@@ -609,9 +609,12 @@ function reviewView() {
 }
 function pastResults() {
   const list = store.get('results', []);
-  return `${bar('Past results', '#/')}<div class="page">${list.length ? list.map((o, i) =>
+  const live = typeof savedLiveList === 'function' ? savedLiveList() : [];
+  const liveTiles = live.map((e) =>
+    `<button class="tile" data-act="go" data-to="#/live/saved/${encodeURIComponent(e.code)}"><b>${esc(e.r.title || 'Live test')} · ${pct(e.r.correct, e.r.total)}%</b><span>Live test · ${e.r.correct}/${e.r.total} correct · ${esc(new Date(e.at).toLocaleString())} · tap for questions and corrections</span></button>`).join('');
+  return `${bar('Past results', '#/')}<div class="page">${liveTiles}${list.length ? list.map((o, i) =>
     `<button class="tile" data-act="openResult" data-v="${i}"><b>${esc(o.title)} · ${pct(o.correct, o.total)}%</b><span>${o.correct}/${o.total} correct · ${fmtTime(o.seconds)} · ${esc(new Date(o.timestamp).toLocaleString())}</span></button>`).join('')
-    : '<p class="muted">No exams taken yet.</p>'}
+    : (live.length ? '' : '<p class="muted">No exams taken yet.</p>')}
     ${list.length ? `<button class="ghost" data-act="clearResults">Clear all results</button>` : ''}</div>`;
 }
 
@@ -718,7 +721,7 @@ const ACTIONS = {
     S.outcome = o; S.review = []; go('#/result');
   },
   explain: (el) => { loadExplanation(el.dataset.v); },
-  clearResults: () => { if (confirm('Delete all saved results from this phone?')) { store.del('results'); route(); } },
+  clearResults: () => { if (confirm('Delete all saved results from this phone?')) { store.del('results'); store.del('liveSaved'); route(); } },
 };
 function keepTimerRender(keep) { route(keep); } // route() restarts the timer for the exam screen
 

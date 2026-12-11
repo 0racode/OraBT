@@ -115,6 +115,10 @@ data class LiveResults(
     val review: List<LiveItem> = emptyList(),
 )
 
+/** A finished live test saved on the phone, with when it was saved. */
+@Serializable
+data class SavedLive(val at: Long = 0, val r: LiveResults = LiveResults())
+
 @Serializable
 data class JoinReply(
     val token: String = "", val name: String = "", val code: String = "", val title: String = "",
@@ -412,7 +416,33 @@ object LiveManager {
 
     suspend fun results(): LiveResults {
         val j = _joined.value ?: throw IllegalStateException("Join a session first.")
-        return request("results") { put("code", j.code); put("token", j.token) }
+        val r: LiveResults = request("results") { put("code", j.code); put("token", j.token) }
+        // Keep the finished test (questions, corrections, explanations) on this phone for 7 days.
+        if (r.ready && r.final && r.review.isNotEmpty()) saveResults(j.code, r)
+        return r
+    }
+
+    private const val KEEP_MS = 7L * 24 * 60 * 60 * 1000
+
+    private fun saveResults(code: String, r: LiveResults) {
+        runCatching {
+            val text = json.encodeToString(SavedLive.serializer(), SavedLive(System.currentTimeMillis(), r))
+            prefs.edit().putString("saved_$code", text).apply()
+        }
+    }
+
+    /** Finished live tests kept on this phone, newest first. Anything older than 7 days is removed here. */
+    fun savedResults(): List<SavedLive> {
+        val now = System.currentTimeMillis()
+        val keep = ArrayList<SavedLive>()
+        val ed = prefs.edit()
+        for ((k, v) in prefs.all) {
+            if (!k.startsWith("saved_")) continue
+            val s = runCatching { json.decodeFromString(SavedLive.serializer(), v as String) }.getOrNull()
+            if (s == null || now - s.at > KEEP_MS) ed.remove(k) else keep.add(s)
+        }
+        ed.apply()
+        return keep.sortedByDescending { it.at }
     }
 
     // ----- admin -----
