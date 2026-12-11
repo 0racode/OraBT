@@ -424,6 +424,7 @@ fun AdminCreateScreen(repo: Repository, editId: String? = null, onBack: () -> Un
     var scheduled by remember { mutableStateOf(false) }
     var startMillis by remember { mutableStateOf(defaultStartMillis()) }
     var autoApproveLate by remember { mutableStateOf(false) }
+    var lateJoinFree by remember { mutableStateOf(false) }
     var strictLeave by remember { mutableStateOf(false) }
     var strictReturn by remember { mutableStateOf(false) }
     // Open-window test: no admin Start; players start any time inside the window (up to 2 days).
@@ -448,7 +449,7 @@ fun AdminCreateScreen(repo: Repository, editId: String? = null, onBack: () -> Un
                 hours = (d.minutes / 60).toString(); mins = (d.minutes % 60).toString()
                 timerMode = d.timer_mode; joinWindow = d.join_window_min.toString()
                 scoreVisibility = d.score_visibility; customCode = d.code
-                autoEnd = d.auto_end; autoApproveLate = d.auto_approve_late
+                autoEnd = d.auto_end; autoApproveLate = d.auto_approve_late; lateJoinFree = d.late_join_free
                 strictLeave = d.strict_leave; strictReturn = d.strict_return
                 val at = parseIsoUtc(d.scheduled_start_at)
                 scheduled = at != null
@@ -647,6 +648,7 @@ fun AdminCreateScreen(repo: Repository, editId: String? = null, onBack: () -> Un
                                     autoEnd = autoEnd && !openType,
                                     startAt = if (scheduled) isoUtc(startMillis) else null,
                                     autoApproveLate = scheduled && autoApproveLate,
+                                    lateJoinFree = lateJoinFree && !openType,
                                     strictLeave = strictLeave,
                                     strictReturn = strictLeave && strictReturn,
                                     editId = editId,
@@ -775,6 +777,20 @@ fun AdminCreateScreen(repo: Repository, editId: String? = null, onBack: () -> Un
             }
 
             if (!openType) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Let late joiners in freely", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            if (lateJoinFree) "Anyone can join any time while the test is running: no late-join limit and no need for you to allow them."
+                            else "Late joiners are limited to the late-join window and wait for you to allow them.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    androidx.compose.material3.Switch(checked = lateJoinFree, onCheckedChange = { lateJoinFree = it })
+                }
+            }
+
+            if (!openType) {
             Text("When does each player's time start?", style = MaterialTheme.typography.titleMedium)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(selected = timerMode == "shared", onClick = { timerMode = "shared" }, label = { Text("Same clock for everyone") })
@@ -824,7 +840,7 @@ fun AdminCreateScreen(repo: Repository, editId: String? = null, onBack: () -> Un
             }
             Text(
                 (if (openType) "Nobody can start after the window closes. "
-                else if (scheduled && autoApproveLate) "Players who join after the start are let in automatically. "
+                else if (lateJoinFree || (scheduled && autoApproveLate)) "Players who join after the start are let in automatically. "
                 else "Players who join after you start must send a request, and you decide in the Requests list. ") +
                     if (strictLeave) "Anyone who leaves the app during the test is closed out for good."
                     else "Anyone who leaves the app during the test is locked out until you let them back in.",

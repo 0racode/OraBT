@@ -142,6 +142,7 @@ function picsHtml(q) {
 
 /* ---------- data ---------- */
 let DATA = [];
+let DATA_READY = false; // true once the question bank is loaded (the sign-in page can open before that)
 const BY_ID = new Map();
 let SUBJECTS = []; // [{name, count}]
 
@@ -241,6 +242,7 @@ async function loadData() {
   }
   SUBJECTS = [...counts].map(([name, count]) => ({ name, count })).sort((a, b) => a.name.localeCompare(b.name));
   loadTopicOrder();
+  DATA_READY = true;
 }
 const subjectQs = (subject, types) => DATA.filter((q) => q.subject === subject && (!types || types.size === 0 || types.has(q.type)));
 const typesFor = (subject) => [...new Set(DATA.filter((q) => q.subject === subject && q.type).map((q) => q.type))].sort();
@@ -308,6 +310,7 @@ function home() {
     ? `<div class="note info small">To keep this app on your iPhone: tap <b>Share</b> in Safari, then <b>Add to Home Screen</b>. <button class="ghost" data-act="hideTip">Got it</button></div>` : '';
   return `<div class="page">
     <h1>PastQ CBT</h1>
+    <p class="muted small" style="margin:.2rem 0 .6rem">${typeof PQAuth !== 'undefined' && PQAuth.signedIn() ? `Signed in as <b>${esc(PQAuth.name())}</b> <button class="ghost small" data-act="authOut">Sign out</button>` : ''}</p>
     <p class="muted">UTME, WASSCE &amp; Post-UTME past questions. ${DATA.length.toLocaleString()} questions in ${SUBJECTS.length} subjects, available offline.</p>
     ${tip}${resume}
     <button class="tile" data-act="go" data-to="#/practice"><b>Practice</b><span>Pick a subject and get instant feedback</span></button>
@@ -614,6 +617,13 @@ function pastResults() {
 
 /* ---------- routing and events ---------- */
 function route(keep) {
+  // Signing in is compulsory: until the person is signed in, the sign-in page is all that opens.
+  if (typeof PQAuth !== 'undefined' && !PQAuth.signedIn()) {
+    stopTimer(); closeModal();
+    $app.innerHTML = PQAuth.screen();
+    if (keep !== true) window.scrollTo(0, 0);
+    return;
+  }
   const h = applyDeepLink(location.hash || '#/');
   const y = window.scrollY;
   stopTimer();
@@ -716,7 +726,8 @@ document.addEventListener('click', (ev) => {
   const el = ev.target.closest('[data-act]');
   if (!el || el.disabled) return;
   const fn = ACTIONS[el.dataset.act] || (typeof LIVE_ACTIONS !== 'undefined' ? LIVE_ACTIONS[el.dataset.act] : null)
-    || (typeof THEORY_ACTIONS !== 'undefined' ? THEORY_ACTIONS[el.dataset.act] : null);
+    || (typeof THEORY_ACTIONS !== 'undefined' ? THEORY_ACTIONS[el.dataset.act] : null)
+    || (typeof AUTH_ACTIONS !== 'undefined' ? AUTH_ACTIONS[el.dataset.act] : null);
   if (fn) fn(el);
 });
 document.addEventListener('change', (ev) => {
@@ -739,8 +750,11 @@ document.addEventListener('visibilitychange', () => { // the clock runs on real 
 /* ---------- start ---------- */
 (async function main() {
   try {
+    // The sign-in page opens at once; the question bank loads behind it.
+    if (typeof PQAuth !== 'undefined' && !PQAuth.signedIn()) $app.innerHTML = PQAuth.screen();
     await loadData();
-    route();
+    if (typeof PQAuth === 'undefined' || PQAuth.signedIn() || !document.getElementById('authForm')) route();
+    if (typeof PQAuth !== 'undefined') PQAuth.validate();
   } catch (err) {
     $app.innerHTML = `<div class="page"><h1>PastQ CBT</h1><div class="note bad">${esc(err.message)}</div>
       <p class="muted">Check your internet connection and open the app again. After one successful load it works offline.</p>

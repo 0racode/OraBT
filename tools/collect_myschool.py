@@ -15,6 +15,7 @@ UA = "PastQ-CBT-research (free educational app; contact via github.com/0racode/O
 DELAY = float(os.environ.get("DELAY", "3.5"))
 MAX_MINUTES = float(os.environ.get("MAX_MINUTES", "300"))
 IDS_FILE = os.environ.get("IDS_FILE", "")
+KNOWN_DIR = os.environ.get("KNOWN_DIR", "").strip()  # folder of earlier *.jsonl runs: questions already collected there are not fetched again
 SECTIONS_ONLY = os.environ.get("SECTIONS_ONLY", "") == "1"  # with IDS_FILE: save every page read (with its section), not only those with pictures
 SUBJECTS = os.environ.get("SUBJECTS", "").split()
 TYPES = os.environ.get("EXAM_TYPES", "jamb").split()
@@ -154,6 +155,15 @@ os.makedirs("out", exist_ok=True)
 done = set()
 if os.path.exists("out/myschool.jsonl"):
     for line in open("out/myschool.jsonl"): done.add(json.loads(line)["src_id"])
+if KNOWN_DIR:
+    import glob
+    for known in glob.glob(os.path.join(KNOWN_DIR, "*.jsonl")):
+        for line in open(known, encoding="utf-8"):
+            try:
+                done.add(str(json.loads(line)["src_id"]))
+            except (ValueError, KeyError):
+                pass
+    print(f"{len(done)} questions already collected earlier; they will be skipped.", flush=True)
 with open("out/myschool.jsonl", "a") as f:
     if IDS_FILE:
         pairs = [l.split() for l in open(IDS_FILE) if len(l.split()) == 2]

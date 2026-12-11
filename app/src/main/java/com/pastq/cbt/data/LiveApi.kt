@@ -240,6 +240,8 @@ data class SessionDetail(
     val score_visibility: String = "after_end",
     val auto_end: Boolean = false,
     val auto_approve_late: Boolean = false,
+    /** Late joiners are let in any time while the test runs, with no late-join limit and no approval. */
+    val late_join_free: Boolean = false,
     val strict_leave: Boolean = false,
     val strict_return: Boolean = false,
     val open_window_min: Int? = null,
@@ -352,7 +354,7 @@ object LiveManager {
     // ----- players -----
     /** [autoName] is true for signed-in players: the server adds a number if someone in the session already has that name. */
     suspend fun join(code: String, name: String, autoName: Boolean = false): Result<Joined> = runCatching {
-        val r: JoinReply = request("join") { put("code", code.trim()); put("name", name.trim()); put("auto_name", autoName); put("device_id", deviceId()) }
+        val r: JoinReply = request("join") { put("code", code.trim()); put("name", name.trim()); put("auto_name", autoName); put("device_id", deviceId()); AuthManager.token?.let { put("account_token", it) } }
         answers.value = emptyMap()
         val j = Joined(r.code, r.token, r.name, r.title)
         prefs.edit().putString("code", j.code).putString("token", j.token).putString("name", j.name).putString("title", j.title).apply()
@@ -360,7 +362,7 @@ object LiveManager {
         j
     }
 
-    /** A random id made once per install; strict tests use it so one phone cannot join twice under different names. */
+    /** A random id made once per install; live tests use it so one phone cannot join twice under different names. */
     private fun deviceId(): String {
         val p = prefs
         var id = p.getString("device", null)
@@ -472,6 +474,8 @@ object LiveManager {
         startAt: String? = null,
         /** Players who join after the start are let in without the admin (for tests nobody is watching). */
         autoApproveLate: Boolean = false,
+        /** Anyone who is late may join any time while the test is running: no late-join limit, no approval needed. */
+        lateJoinFree: Boolean = false,
         /** Anti-malpractice: a player who leaves the app is closed out for good, even with the admin offline. */
         strictLeave: Boolean = false,
         /** With strictLeave: a closed-out player may ask to come back, and the admin decides (only while online). */
@@ -486,6 +490,7 @@ object LiveManager {
         put("code", code)
         put("auto_end", autoEnd)
         put("auto_approve_late", autoApproveLate)
+        put("late_join_free", lateJoinFree)
         put("strict_leave", strictLeave)
         put("strict_return", strictReturn)
         if (startAt != null) put("start_at", startAt)

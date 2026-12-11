@@ -375,15 +375,17 @@ function joinHtml() {
   const q = new URLSearchParams((location.hash.split('?')[1]) || '');
   if (!L.join.code && q.get('code')) L.join.code = cleanCode(q.get('code'));
   const c = L.cfg;
+  // Signed-in players always use their account name, so renaming yourself never gives a second entry.
+  if (window.PQAuth && PQAuth.signedIn()) L.join.name = PQAuth.name();
   const ok = !L.join.busy && L.join.code.length >= 4 && L.join.name.trim().length >= 2;
   return `${bar('Live test', '#/')}<div class="page">
     ${c ? `<div class="note info"><b>You are in "${esc(c.title)}" as ${esc(c.name)}</b><div class="row" style="margin-top:.5rem">
       <button class="primary" data-act="go" data-to="#/live/play">Continue</button><button data-act="lLeave">Leave</button></div></div>` : ''}
-    <p>Enter the code your teacher gave you, and a name for the scoreboard. Nobody else in the session can use the same name.</p>
+    <p>Enter the code your teacher gave you. You join with your account name, and you can only join a test once.</p>
     <div class="field"><label for="jcode" class="grow">Session code<br>
       <input id="jcode" class="text" data-lj="code" value="${esc(L.join.code)}" maxlength="12" autocapitalize="characters" autocomplete="off" spellcheck="false"></label></div>
     <div class="field"><label for="jname" class="grow">Your name<br>
-      <input id="jname" class="text" data-lj="name" value="${esc(L.join.name)}" maxlength="40" autocomplete="name"></label></div>
+      <input id="jname" class="text" data-lj="name" value="${esc(L.join.name)}" maxlength="40" autocomplete="name" readonly></label></div>
     <p class="muted small">If the test has already started, your request goes to the admin and you can begin once they allow you in.</p>
     ${L.join.error ? `<p class="note bad">${esc(L.join.error)}</p>` : ''}
   </div>
@@ -394,14 +396,16 @@ async function doJoin() {
   const j = L.join;
   j.busy = true; j.error = ''; route(true);
   try {
-    const r = await liveCall({ action: 'join', code: j.code.trim(), name: j.name.trim(), auto_name: false, device_id: deviceId() });
+    const r = await liveCall({ action: 'join', code: j.code.trim(), name: j.name.trim(), auto_name: true, device_id: deviceId(), account_token: (window.PQAuth && window.PQAuth.token()) || undefined });
     L.answers = {}; saveAnswers();
     L.cfg = { code: r.code, token: r.token, name: r.name, title: r.title };
     store.set('live', L.cfg); store.set('liveName', j.name.trim());
     j.busy = false; j.code = '';
     go('#/live/play');
   } catch (e) {
-    j.busy = false; j.error = e.message; route(true);
+    j.busy = false; j.error = e.message;
+    if (/sign in to your account/i.test(e.message) && window.PQAuth) { PQAuth.expire(e.message); return; }
+    route(true);
   }
 }
 
@@ -456,7 +460,7 @@ function adminListHtml() {
 function newFormInit() {
   return { title: '', minutes: 40, picks: {}, blocks: [{ subject: '', text: '' }], manual: [], drafting: false, timer_mode: 'shared', join_window_min: 10, score_visibility: 'after_end',
     open_type: false, open_days: 1, open_hours: 0, open_mins: 0,
-    code: '', auto_end: false, auto_approve_late: false, strict_leave: false, strict_return: false, announce: true, start_at: '', busy: false, error: '', done: null };
+    code: '', auto_end: false, auto_approve_late: false, late_join_free: false, strict_leave: false, strict_return: false, announce: true, start_at: '', busy: false, error: '', done: null };
 }
 const MAX_SUBJECTS = 4;
 const MAX_OPEN_MIN = 2880; // an open window can stay open for 2 days at most
@@ -538,6 +542,7 @@ function adminNewHtml() {
     <div class="field"><label class="grow">${f.open_type ? 'Opens at (optional; empty means it opens as soon as you create it)' : 'Scheduled start (optional)'}<br><input class="text" type="datetime-local" data-lf="start_at" value="${esc(f.start_at)}"></label></div>
     ${f.open_type ? '' : cb('auto_end', 'End automatically when everyone has submitted')}
     ${f.open_type ? '' : cb('auto_approve_late', 'Let late joiners in without asking me')}
+    ${f.open_type ? '' : cb('late_join_free', 'Let late joiners in freely: no late-join limit, no approval, while the test is running')}
     ${cb('strict_leave', 'Strict: a player who leaves the page is closed out')}
     ${f.strict_leave ? cb('strict_return', 'Closed-out players may ask to come back') : ''}
     ${f.editId ? '' : cb('announce', 'Send a notice to phones with the Android app')}
@@ -584,7 +589,7 @@ async function loadEditForm(id) {
     const w = d.open_window_min;
     Object.assign(f, {
       title: d.title, minutes: d.minutes, timer_mode: d.timer_mode, join_window_min: d.join_window_min, score_visibility: d.score_visibility,
-      code: d.code, auto_end: d.auto_end, auto_approve_late: d.auto_approve_late, strict_leave: d.strict_leave, strict_return: d.strict_return,
+      code: d.code, auto_end: d.auto_end, auto_approve_late: d.auto_approve_late, late_join_free: !!d.late_join_free, strict_leave: d.strict_leave, strict_return: d.strict_return,
       open_type: w != null, open_days: w != null ? Math.floor(w / 1440) : 1, open_hours: w != null ? Math.floor((w % 1440) / 60) : 0, open_mins: w != null ? w % 60 : 0,
       start_at: d.scheduled_start_at ? toLocalInput(d.scheduled_start_at) : '',
       manual: d.items.map((it) => ({ subject: it.subject || '', question: it.question || '', section: it.section || '', a: it.a || '', b: it.b || '', c: it.c || '', d: it.d || '',
@@ -619,7 +624,7 @@ async function createSession() {
       action: f.editId ? 'admin_update' : 'admin_create', ...(f.editId ? { id: f.editId } : {}), title: f.title.trim() || 'Live test', minutes: mins, picks, manual,
       announce: f.announce, timer_mode: f.open_type ? 'personal' : f.timer_mode, join_window_min: Math.floor(Number(f.join_window_min)) || 0,
       score_visibility: f.score_visibility, code: f.code.trim(), auto_end: f.auto_end && !f.open_type,
-      auto_approve_late: f.auto_approve_late, strict_leave: f.strict_leave, strict_return: f.strict_leave && f.strict_return,
+      auto_approve_late: f.auto_approve_late, late_join_free: f.late_join_free && !f.open_type, strict_leave: f.strict_leave, strict_return: f.strict_leave && f.strict_return,
     };
     if (f.open_type) { body.session_type = 'open'; body.open_window_min = openMinutes(f); }
     if (f.start_at) body.start_at = new Date(f.start_at).toISOString();
