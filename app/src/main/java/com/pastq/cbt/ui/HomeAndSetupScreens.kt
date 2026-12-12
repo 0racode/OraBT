@@ -168,9 +168,12 @@ fun HomeScreen(
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Box(Modifier.width(18.dp).height(1.dp).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)))
                         Text(
-                            "CRAFTED BY ORACLE",
-                            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 3.sp),
-                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
+                            androidx.compose.ui.text.buildAnnotatedString {
+                                withStyle(androidx.compose.ui.text.SpanStyle(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, fontWeight = androidx.compose.ui.text.font.FontWeight.Light, letterSpacing = 1.sp)) { append("by ") }
+                                withStyle(androidx.compose.ui.text.SpanStyle(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, letterSpacing = 4.sp)) { append("ORACLE") }
+                            },
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.9f),
                         )
                         Box(Modifier.width(18.dp).height(1.dp).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)))
                     }
