@@ -63,12 +63,16 @@ private fun SignedOutContent(onBack: () -> Unit) {
     var password by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var resetting by remember { mutableStateOf(false) }
+    var code by remember { mutableStateOf("") }
+    var info by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
-    val canSubmit = !busy && email.contains("@") && password.length >= 6 && (!creating || first.trim().length >= 2)
+    val canSubmit = !busy && email.contains("@") && password.length >= 6 && (!creating || first.trim().length >= 2) &&
+        (!resetting || code.trim().length == 6)
 
     Scaffold(
-        topBar = { BackBar(if (creating) "Create account" else "Log in", onBack) },
+        topBar = { BackBar(if (resetting) "Reset password" else if (creating) "Create account" else "Log in", onBack) },
         bottomBar = {
             Surface(tonalElevation = 3.dp, shadowElevation = 6.dp) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -76,7 +80,16 @@ private fun SignedOutContent(onBack: () -> Unit) {
                         enabled = canSubmit,
                         onClick = {
                             scope.launch {
-                                busy = true; error = null
+                                busy = true; error = null; info = null
+                                if (resetting) {
+                                    val r = AuthManager.resetPassword(email.trim(), code.trim(), password)
+                                    busy = false
+                                    if (r == null) {
+                                        resetting = false; creating = false; code = ""; password = ""
+                                        info = "Password changed. Log in with your new password."
+                                    } else error = r
+                                    return@launch
+                                }
                                 val result = if (creating) AuthManager.signUp(email.trim(), password, first, last)
                                 else AuthManager.signIn(email.trim(), password)
                                 busy = false
@@ -84,9 +97,16 @@ private fun SignedOutContent(onBack: () -> Unit) {
                             }
                         },
                         modifier = Modifier.fillMaxWidth(),
-                    ) { Text(if (busy) "Please wait..." else if (creating) "Create account" else "Log in") }
-                    TextButton(onClick = { creating = !creating; error = null }, modifier = Modifier.fillMaxWidth()) {
-                        Text(if (creating) "I already have an account" else "Create a new account")
+                    ) { Text(if (busy) "Please wait..." else if (resetting) "Set new password" else if (creating) "Create account" else "Log in") }
+                    if (resetting) {
+                        TextButton(onClick = { resetting = false; error = null }, modifier = Modifier.fillMaxWidth()) { Text("Back to log in") }
+                    } else {
+                        TextButton(onClick = { creating = !creating; error = null; info = null }, modifier = Modifier.fillMaxWidth()) {
+                            Text(if (creating) "I already have an account" else "Create a new account")
+                        }
+                        if (!creating) {
+                            TextButton(onClick = { resetting = true; error = null; info = null; password = "" }, modifier = Modifier.fillMaxWidth()) { Text("Forgot password?") }
+                        }
                     }
                 }
             }
@@ -108,8 +128,19 @@ private fun SignedOutContent(onBack: () -> Unit) {
                 email, { email = it }, label = { Text("Email") }, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), modifier = Modifier.fillMaxWidth(),
             )
+            if (resetting) {
+                Text(
+                    "Ask the PastQ admin for a reset code. It works once and lasts 30 minutes. Type it here with a new password.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                OutlinedTextField(
+                    code, { code = it.filter { c -> c.isDigit() }.take(6) }, label = { Text("6-digit reset code") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            info?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
             OutlinedTextField(
-                password, { password = it }, label = { Text("Password (at least 6 characters)") }, singleLine = true,
+                password, { password = it }, label = { Text(if (resetting) "New password (at least 6 characters)" else "Password (at least 6 characters)") }, singleLine = true,
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth(),
             )

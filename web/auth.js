@@ -7,7 +7,7 @@
 const AUTH_URL = 'https://wyzswbklytklzbcmihsh.supabase.co/functions/v1/pastq-auth';
 const AUTH_KEY = 'sb_publishable_E21JIx3tbNTX9K3bhR6Ieg_fZRL1xqj'; // public key, same one the apps use
 
-const A = { mode: 'in', first: '', last: '', email: '', password: '', busy: false, error: '', session: null };
+const A = { mode: 'in', code: '', info: '', first: '', last: '', email: '', password: '', busy: false, error: '', session: null };
 
 function authRead() {
   try {
@@ -55,24 +55,28 @@ const PQAuth = {
   },
   /** The sign-up / sign-in page. */
   screen() {
-    const up = A.mode === 'up';
+    const up = A.mode === 'up', rs = A.mode === 'reset';
     return `<div class="page auth">
       <h1>PastQ CBT</h1>
-      <p class="muted">${up ? 'Create your free account to continue.' : 'Sign in to continue.'} The same account works in the Android app.</p>
-      <div class="chips" role="tablist">
+      <p class="muted">${rs ? 'Ask the PastQ admin for a reset code. It works once and lasts 30 minutes.' : up ? 'Create your free account to continue.' : 'Sign in to continue.'} The same account works in the Android app.</p>
+      ${A.info ? `<p class="note info" role="status">${esc(A.info)}</p>` : ''}
+      ${rs ? '' : `<div class="chips" role="tablist">
         <button class="chip" role="tab" data-act="authMode" data-v="in" aria-pressed="${!up}">Sign in</button>
         <button class="chip" role="tab" data-act="authMode" data-v="up" aria-pressed="${up}">Create account</button>
-      </div>
+      </div>`}
       <form id="authForm" novalidate>
         ${up ? `<div class="field"><label class="grow">First name<br><input class="text" data-af="first" value="${esc(A.first)}" maxlength="40" autocomplete="given-name"></label></div>
         <div class="field"><label class="grow">Last name<br><input class="text" data-af="last" value="${esc(A.last)}" maxlength="40" autocomplete="family-name"></label></div>` : ''}
         <div class="field"><label class="grow">Email<br><input class="text" type="email" inputmode="email" data-af="email" value="${esc(A.email)}" maxlength="254" autocomplete="${up ? 'email' : 'username'}" autocapitalize="none" spellcheck="false"></label></div>
-        <div class="field"><label class="grow">Password${up ? ' (at least 6 characters)' : ''}<br><input class="text" type="password" data-af="password" value="${esc(A.password)}" maxlength="128" autocomplete="${up ? 'new-password' : 'current-password'}"></label></div>
+        ${rs ? `<div class="field"><label class="grow">6-digit reset code<br><input class="text" inputmode="numeric" data-af="code" value="${esc(A.code)}" maxlength="6" autocomplete="one-time-code"></label></div>` : ''}
+        <div class="field"><label class="grow">${rs ? 'New password' : 'Password'}${up || rs ? ' (at least 6 characters)' : ''}<br><input class="text" type="password" data-af="password" value="${esc(A.password)}" maxlength="128" autocomplete="${up || rs ? 'new-password' : 'current-password'}"></label></div>
         ${A.error ? `<p class="note bad" role="alert">${esc(A.error)}</p>` : ''}
-        <button class="primary full" type="submit"${A.busy ? ' disabled' : ''}>${A.busy ? 'Please wait…' : up ? 'Create account' : 'Sign in'}</button>
+        <button class="primary full" type="submit"${A.busy ? ' disabled' : ''}>${A.busy ? 'Please wait…' : rs ? 'Set new password' : up ? 'Create account' : 'Sign in'}</button>
       </form>
-      <p class="muted small" style="margin-top:1rem">${up ? 'Already have an account?' : 'New here?'}
-        <button class="ghost small" data-act="authMode" data-v="${up ? 'in' : 'up'}">${up ? 'Sign in' : 'Create an account'}</button></p>
+      ${rs ? '<p class="muted small" style="margin-top:1rem"><button class="ghost small" data-act="authMode" data-v="in">Back to sign in</button></p>'
+      : `<p class="muted small" style="margin-top:1rem">${up ? 'Already have an account?' : 'New here?'}
+        <button class="ghost small" data-act="authMode" data-v="${up ? 'in' : 'up'}">${up ? 'Sign in' : 'Create an account'}</button>
+        ${up ? '' : '<button class="ghost small" data-act="authMode" data-v="reset">Forgot password?</button>'}</p>`}
     </div>`;
   },
   /** Called when the server says the saved session is no longer valid. */
@@ -103,12 +107,21 @@ window.PQAuth = PQAuth;
 
 async function authSubmit() {
   if (A.busy) return;
-  const up = A.mode === 'up';
+  const up = A.mode === 'up', rs = A.mode === 'reset';
   const email = A.email.trim().toLowerCase();
   if (up && A.first.trim().length < 2) { A.error = 'Enter your first name (at least 2 letters).'; return route(); }
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { A.error = 'Enter a valid email address.'; return route(); }
   if (up ? A.password.length < 6 : !A.password) { A.error = up ? 'Password must be at least 6 characters.' : 'Enter your password.'; return route(); }
+  if (rs && !/^\d{6}$/.test(A.code.trim())) { A.error = 'Enter the 6-digit code from the admin.'; return route(); }
+  if (rs && A.password.length < 6) { A.error = 'Password must be at least 6 characters.'; return route(); }
   A.busy = true; A.error = ''; route();
+  if (rs) {
+    try {
+      await authCall({ action: 'reset_password', email, code: A.code.trim(), new_password: A.password });
+      A.mode = 'in'; A.code = ''; A.password = ''; A.busy = false; A.info = 'Password changed. Sign in with your new password.';
+    } catch (e) { A.busy = false; A.error = e.message; }
+    return route();
+  }
   try {
     const r = await authCall(up
       ? { action: 'signup', email, password: A.password, first_name: A.first.trim(), last_name: A.last.trim() }
@@ -125,7 +138,7 @@ async function authSubmit() {
 }
 
 const AUTH_ACTIONS = {
-  authMode: (el) => { A.mode = el.dataset.v === 'up' ? 'up' : 'in'; A.error = ''; route(); },
+  authMode: (el) => { A.mode = el.dataset.v === 'up' ? 'up' : el.dataset.v === 'reset' ? 'reset' : 'in'; A.error = ''; A.info = ''; A.password = ''; route(); },
   authOut: () => { if (confirm('Sign out of PastQ CBT on this device?')) PQAuth.signOut(); },
 };
 

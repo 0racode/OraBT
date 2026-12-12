@@ -20,6 +20,7 @@ data class AuthRequest(
     val org_name: String? = null,
     val phone: String? = null,
     val reason: String? = null,
+    val code: String? = null,
 )
 
 @Serializable
