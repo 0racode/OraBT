@@ -116,7 +116,7 @@ async function pollOnce(p) {
     if (s.join_status === 'approved' && (s.status === 'ended' || (s.submitted && s.score_visibility === 'immediate'))) {
       const r = await liveCall({ action: 'results', code: L.cfg.code, token: L.cfg.token });
       if (!p.running || p !== L.p) return;
-      p.results = r;
+      p.results = r; keepLive(L.cfg.code, r);
       if (r.ready && r.final) { p.running = false; paintPlay(); return; } // nothing more will change
     }
   } catch (e) {
@@ -164,7 +164,7 @@ async function submitNow() {
     p.submitted = true;
     try {
       const r = await liveCall({ action: 'results', code: L.cfg.code, token: L.cfg.token });
-      if (r.ready) p.results = r;
+      if (r.ready) { p.results = r; keepLive(L.cfg.code, r); }
     } catch (e) { /* shown on the next refresh */ }
   } catch (e) {
     if (/already|closed/i.test(e.message)) p.submitted = true; else p.error = e.message;
@@ -356,9 +356,31 @@ function correctionsHtml(review) {
   const boxes = numberRow(g.idxs, -1, right, 'lRevJump', 'qrow');
   return `<h2>Corrections</h2>${tabs}${boxes}${g.idxs.map((gi, k) => `<div id="lrv${gi}">${reviewCard(review[gi], k + 1)}</div>`).join('')}`;
 }
-function resultsHtml(r) {
+/* Finished live tests are kept on this phone for 7 days so the corrections can be read again from Past results. */
+const LIVE_KEEP_MS = 7 * 24 * 3600 * 1000;
+function keepLive(code, r) {
+  if (!code || !r || !r.ready || !r.final || !(r.review && r.review.length)) return;
+  const all = liveSaved(); all[code] = { at: Date.now(), r };
+  store.set('liveSaved', all);
+}
+function liveSaved() {
+  const all = store.get('liveSaved', {}), now = Date.now(); let changed = false;
+  for (const k of Object.keys(all)) if (!all[k] || !all[k].r || now - all[k].at > LIVE_KEEP_MS) { delete all[k]; changed = true; }
+  if (changed) store.set('liveSaved', all);
+  return all;
+}
+function savedLiveList() {
+  const all = liveSaved();
+  return Object.keys(all).map((k) => ({ code: k, at: all[k].at, r: all[k].r })).sort((a, b) => b.at - a.at);
+}
+function savedLiveHtml(code) {
+  const e = liveSaved()[code];
+  if (!e) return `${bar('Live test', '#/results')}<div class="page"><p class="muted">This saved test is no longer here. Live tests are kept for 7 days.</p></div>`;
+  return resultsHtml(e.r, true);
+}
+function resultsHtml(r, saved) {
   const pc = r.total ? (r.correct * 100 / r.total).toFixed(1) : '0.0';
-  return `${bar(r.title || 'Live test results', '#/live')}<div class="page">
+  return `${bar(r.title || 'Live test results', saved ? '#/results' : '#/live')}<div class="page">
     <div class="card score"><p><b>${esc(r.name)}</b></p>${r.submitted
       ? `<div class="big">${r.correct} / ${r.total}</div><p>${pc}%</p>
          <p><b>${r.rank != null ? `Position ${r.rank} of ${r.participants} who finished${r.final ? '' : ' so far'}` : 'Not ranked'}</b></p>
@@ -367,7 +389,8 @@ function resultsHtml(r) {
       : '<p><b>You did not submit answers before the session ended.</b></p>'}</div>
     ${r.board && r.board.length ? `<h2>Scoreboard</h2>${r.board.map(boardRow).join('')}` : ''}
     ${r.review && r.review.length ? correctionsHtml(r.review) : ''}
-    <button class="primary full" style="margin-top:1rem" data-act="${r.final ? 'lLeaveHome' : 'go'}" data-to="#/">${r.final ? 'Done' : 'Close for now'}</button></div>`;
+    ${saved ? '<button class="primary full" style="margin-top:1rem" data-act="go" data-to="#/results">Back</button>'
+      : `<button class="primary full" style="margin-top:1rem" data-act="${r.final ? 'lLeaveHome' : 'go'}" data-to="#/">${r.final ? 'Done' : 'Close for now'}</button>`}</div>`;
 }
 
 /* ---------- join screen ---------- */
@@ -650,6 +673,7 @@ function liveRoute(h) {
   if (!path.startsWith('#/live')) { liveAway(); return null; }
   if (path !== '#/live/play') stopPlay();
   if (path !== '#/live/admin') stopAdminPoll();
+  if (path.startsWith('#/live/saved/')) return savedLiveHtml(decodeURIComponent(path.slice('#/live/saved/'.length)));
   switch (path) {
     case '#/live/play':
       if (!L.cfg) return playHtml(L.p, 'none');
