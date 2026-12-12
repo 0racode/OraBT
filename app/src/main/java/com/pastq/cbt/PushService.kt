@@ -10,7 +10,7 @@ class PushService : FirebaseMessagingService() {
 
     // Called only while the app is open; when it is closed the system shows the notice by itself.
     override fun onMessageReceived(message: RemoteMessage) {
-        val title = message.notification?.title ?: message.data["title"] ?: "PastQ CBT"
+        val title = message.notification?.title ?: message.data["title"] ?: "PastQ"
         val body = message.notification?.body ?: message.data["body"] ?: ""
         Push.show(applicationContext, title, body, message.data["code"])
     }

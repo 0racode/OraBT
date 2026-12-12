@@ -320,7 +320,7 @@ function home() {
   const tip = isIosBrowser() && !store.get('hideTip', false)
     ? `<div class="note info small">To keep this app on your iPhone: tap <b>Share</b> in Safari, then <b>Add to Home Screen</b>. <button class="ghost" data-act="hideTip">Got it</button></div>` : '';
   return `<div class="page">
-    <h1>PastQ CBT</h1>
+    ${brandHtml()}
     <p class="muted small" style="margin:.2rem 0 .6rem">${typeof PQAuth !== 'undefined' && PQAuth.signedIn() ? `Signed in as <b>${esc(PQAuth.name())}</b> <button class="ghost small" data-act="authOut">Sign out</button>` : ''}</p>
     <p class="muted">UTME, WASSCE &amp; Post-UTME past questions. ${DATA.length.toLocaleString()} questions in ${SUBJECTS.length} subjects, available offline.</p>
     ${tip}${resume}
@@ -330,7 +330,6 @@ function home() {
     <button class="tile" data-act="go" data-to="#/live"><b>Live test</b><span>${typeof L !== 'undefined' && L.cfg ? 'You are in "' + esc(L.cfg.title) + '". Tap to continue' : 'Join your teacher\'s test with a code'}</span></button>
     <button class="tile" data-act="go" data-to="#/revision"><b>Revision</b><span>${revList('wrong').length} got wrong · ${revList('saved').length} saved</span></button>
     <button class="tile" data-act="go" data-to="#/results"><b>Past results</b><span>${results.length ? results.length + ' saved on this phone' : 'Nothing yet'}</span></button>
-    <p class="muted small" style="margin-top:1.5rem">Questions come from MySchool, Nigerianscholar (Ulearngo), ALOC, ExamWiseNG and NAIJAPREP, used with permission or open licence. Free, no ads.</p>
   </div>`;
 }
 
@@ -776,7 +775,7 @@ document.addEventListener('visibilitychange', () => { // the clock runs on real 
     if (typeof PQAuth === 'undefined' || PQAuth.signedIn() || !document.getElementById('authForm')) route();
     if (typeof PQAuth !== 'undefined') PQAuth.validate();
   } catch (err) {
-    $app.innerHTML = `<div class="page"><h1>PastQ CBT</h1><div class="note bad">${esc(err.message)}</div>
+    $app.innerHTML = `<div class="page"><h1>PastQ</h1><div class="note bad">${esc(err.message)}</div>
       <p class="muted">Check your internet connection and open the app again. After one successful load it works offline.</p>
       <button class="primary" onclick="location.reload()">Try again</button></div>`;
   }
