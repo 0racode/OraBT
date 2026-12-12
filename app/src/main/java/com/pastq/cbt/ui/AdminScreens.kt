@@ -1493,6 +1493,8 @@ fun AdminTeachersScreen(onBack: () -> Unit) {
     var rejecting by remember { mutableStateOf<TeacherRequestRow?>(null) }
     var removing by remember { mutableStateOf<TeacherRow?>(null) }
     var note by remember { mutableStateOf("") }
+    var resetEmail by remember { mutableStateOf("") }
+    var resetMsg by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(admin) { if (admin == null) onBack() }
@@ -1558,6 +1560,28 @@ fun AdminTeachersScreen(onBack: () -> Unit) {
                 if (error == null) CircularProgressIndicator()
             } else {
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    item {
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text("Forgotten password", style = MaterialTheme.typography.titleMedium)
+                                Text("Enter the person's email to make a one-time reset code (30 minutes). Send it to them yourself.", style = MaterialTheme.typography.bodySmall)
+                                OutlinedTextField(resetEmail, { resetEmail = it.trim() }, label = { Text("Account email") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                                Button(enabled = !busy && resetEmail.contains("@"), onClick = {
+                                    scope.launch {
+                                        busy = true; resetMsg = null
+                                        resetMsg = try {
+                                            val r = LiveManager.adminResetCode(resetEmail)
+                                            val c = (r["code"] as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty()
+                                            val n = (r["name"] as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty()
+                                            "Code for $n: $c (valid 30 minutes, works once)"
+                                        } catch (e: Exception) { e.friendlyMessage() }
+                                        busy = false
+                                    }
+                                }) { Text("Make reset code") }
+                                resetMsg?.let { Text(it, style = MaterialTheme.typography.titleSmall) }
+                            }
+                        }
+                    }
                     item { Text("Waiting for your decision (${d.pending.size})", style = MaterialTheme.typography.titleMedium) }
                     if (d.pending.isEmpty()) item { Text("No requests right now.", style = MaterialTheme.typography.bodyMedium) }
                     items(d.pending) { r ->

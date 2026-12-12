@@ -1,6 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 
-// PastQ accounts: sign up, log in, profile, log out. Own session tokens; passwords hashed with PBKDF2.
+// PastQ accounts: sign up, log in, reset password (admin code), profile, log out. Own session tokens; passwords hashed with PBKDF2.
 // verify_jwt is off because this function does its own authentication (session token) and rate limiting.
 // A first name is required at sign-up and cannot be blanked later (it is the name shown in live tests and on leaderboards).
 //
@@ -170,6 +170,37 @@ Deno.serve(async (req) => {
       return json({ error: "Wrong email or password." }, 401);
     }
     return json({ token: await newSession(row.id), profile: profile(row) });
+  }
+
+  // Forgot password: the admin gives the person a one-time code (pastq-live admin_reset_code). The code works once,
+  // for 30 minutes, and five wrong tries burn it. Signing in again is needed on every other device afterwards.
+  if (action === "reset_password") {
+    const email = String(body.email ?? "").trim().toLowerCase();
+    const code = String(body.code ?? "").replace(/\s+/g, "");
+    const newPw = String(body.new_password ?? "");
+    const bad = () => json({ error: "That code is wrong or has expired. Ask the admin for a new one." }, 400);
+    if (!email || !/^\d{6}$/.test(code)) return bad();
+    if (newPw.length < 6 || newPw.length > 128) return json({ error: "New password must be 6 to 128 characters." }, 400);
+    if ((await countEvents("reset_fail", email, 900000)) >= 8 || (await countEvents("reset_fail_ip", ip, 900000)) >= 20) {
+      return json({ error: "Too many tries. Wait 15 minutes and try again." }, 429);
+    }
+    const acct = (await (await rest(`pastq_accounts?email=eq.${enc(email)}&select=id`)).json())?.[0];
+    const row = acct
+      ? (await (await rest(`pastq_reset_codes?account_id=eq.${acct.id}&expires_at=gt.${enc(new Date().toISOString())}&select=id,code_hash,attempts&limit=1`)).json())?.[0]
+      : null;
+    if (!row || row.attempts >= 5 || row.code_hash !== (await sha256("pastq-reset:" + code))) {
+      await addEvent("reset_fail", email);
+      await addEvent("reset_fail_ip", ip);
+      if (row) {
+        if (row.attempts + 1 >= 5) await rest(`pastq_reset_codes?id=eq.${row.id}`, { method: "DELETE" });
+        else await rest(`pastq_reset_codes?id=eq.${row.id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ attempts: row.attempts + 1 }) });
+      }
+      return bad();
+    }
+    await rest(`pastq_reset_codes?account_id=eq.${acct.id}`, { method: "DELETE" });
+    await rest(`pastq_accounts?id=eq.${acct.id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ password_hash: await hashPassword(newPw) }) });
+    await rest(`pastq_sessions?account_id=eq.${acct.id}`, { method: "DELETE" });
+    return json({ ok: true });
   }
 
   const a = await authed(req);

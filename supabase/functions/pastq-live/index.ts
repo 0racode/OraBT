@@ -131,7 +131,7 @@ async function adminCtx(req: Request): Promise<Admin | null> {
 // Actions only the main admin may use: the shared question bank, notices to every phone, and handling teachers.
 const MAIN_ADMIN_ONLY = new Set([
   "admin_test_push", "admin_disputed", "admin_set_key", "admin_approve", "admin_remove",
-  "admin_teacher_requests", "admin_teacher_decide", "admin_teacher_revoke",
+  "admin_teacher_requests", "admin_teacher_decide", "admin_teacher_revoke", "admin_reset_code",
 ]);
 const MAX_OPEN_TESTS_PER_TEACHER = 15;
 const fullName = (a: any) => [a?.first_name, a?.last_name].filter((x: string) => x).join(" ").trim() || a?.email || "Unknown";
@@ -1008,6 +1008,23 @@ Deno.serve(async (req) => {
         if (result === "already_decided") return fail("That request was already handled.", 409);
         if (result === "not_found") return fail("Request not found. The person may have deleted their account.", 404);
         return fail("Could not save your decision. Try again.", 500);
+      }
+
+      // Password recovery: the person asks the admin, who creates a one-time code (30 minutes) and passes it on.
+      // The person then uses it with "Forgot password" in the app or on the web (pastq-auth reset_password).
+      if (action === "admin_reset_code") {
+        const email = String(body.email ?? "").trim().toLowerCase();
+        if (!email || email.length > 254) return fail("Enter the person's email address.", 400);
+        const acct = (await get(`pastq_accounts?email=eq.${enc(email)}&select=id,email,first_name,last_name,role&limit=1`))[0];
+        if (!acct) return fail("No account uses that email.", 404);
+        const code = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000));
+        await rest(`pastq_reset_codes?account_id=eq.${acct.id}`, { method: "DELETE" });
+        const ins = await rest("pastq_reset_codes", {
+          method: "POST", headers: { Prefer: "return=minimal" },
+          body: JSON.stringify({ account_id: acct.id, code_hash: await sha256("pastq-reset:" + code), expires_at: new Date(Date.now() + 30 * 60000).toISOString() }),
+        });
+        if (!ins.ok) return fail("Could not create a code. Try again.", 500);
+        return json({ ok: true, code, name: fullName(acct), email: acct.email, minutes: 30 });
       }
 
       if (action === "admin_teacher_revoke") {

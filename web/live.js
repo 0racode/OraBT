@@ -478,6 +478,10 @@ function adminListHtml() {
   return `${bar('Live test admin', '#/live')}<div class="page">
     <div class="row"><button class="primary grow" data-act="go" data-to="#/live/admin/new">New live test</button><button data-act="aOut">Sign out</button></div>
     ${L.a.error ? `<p class="note bad">${esc(L.a.error)}</p>` : ''}
+    <div class="card"><b>Forgotten password</b><p class="muted small">Make a one-time code (30 minutes) for a person who cannot sign in, and send it to them yourself. Main admin only.</p>
+      <div class="field"><input class="text" id="rsEmail" placeholder="Account email" inputmode="email" autocapitalize="none" value="${esc(L.a.resetEmail || '')}" data-rs="1"></div>
+      <button data-act="aResetCode">Make reset code</button>
+      ${L.a.resetMsg ? `<p><b>${esc(L.a.resetMsg)}</b></p>` : ''}</div>
     ${L.a.sessions.length ? L.a.sessions.map(sessionCard).join('') : '<p class="muted">No sessions yet.</p>'}</div>`;
 }
 function newFormInit() {
@@ -700,6 +704,16 @@ function liveRoute(h) {
 const LIVE_ACTIONS = {
   lJoin: doJoin,
   lLeave: () => { stopPlay(); forgetLive(); go('#/live'); },
+  aResetCode: async () => {
+    const el = document.getElementById('rsEmail'); const email = el ? el.value.trim() : '';
+    L.a.resetEmail = email;
+    if (!email) { L.a.resetMsg = 'Enter the account email.'; return route(true); }
+    try {
+      const r = await liveCall({ action: 'admin_reset_code', email }, true);
+      L.a.resetMsg = `Code for ${r.name}: ${r.code} (valid ${r.minutes} minutes, works once)`;
+    } catch (e) { L.a.resetMsg = e.message; }
+    route(true);
+  },
   lLeaveHome: () => { stopPlay(); forgetLive(); go('#/'); },
   lRules: () => { L.p.rulesOk = true; paintPlay(true); },
   lPick: (el) => { const q = L.p.questions[L.p.index]; L.answers[q.pos] = el.dataset.v; saveAnswers(); paintPlay(true); },
@@ -807,7 +821,8 @@ document.addEventListener('input', (ev) => {
     if (d.lj === 'code' && el.value !== L.join.code) el.value = L.join.code;
     const btn = document.getElementById('jgo');
     if (btn) btn.disabled = !(L.join.code.length >= 4 && L.join.name.trim().length >= 2 && !L.join.busy);
-  } else if (d.la) L.a.login[d.la] = el.value;
+  } else if (d.rs) L.a.resetEmail = el.value;
+  else if (d.la) L.a.login[d.la] = el.value;
   else if (d.lf && L.a.form) L.a.form[d.lf] = d.lf === 'code' ? cleanCode(el.value) : el.value;
   else if (d.lp && L.a.form) { L.a.form.picks[d.lp] = el.value; }
   else if (d.lb !== undefined && L.a.form) {

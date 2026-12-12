@@ -83,6 +83,13 @@ object AuthManager {
         } catch (e: Exception) { e.friendlyMessage() }
     }
 
+    /** Forgot password: the admin gives a one-time code; with it the person sets a new password. Null on success. */
+    suspend fun resetPassword(email: String, code: String, newPassword: String): String? = withContext(Dispatchers.IO) {
+        try {
+            call(AuthRequest("reset_password", email = email, code = code, new_password = newPassword), signedIn = false).error
+        } catch (e: Exception) { e.friendlyMessage() }
+    }
+
     suspend fun updateProfile(first: String, last: String): String? = withContext(Dispatchers.IO) {
         try {
             val p = call(AuthRequest("update_profile", first_name = first, last_name = last)).profile

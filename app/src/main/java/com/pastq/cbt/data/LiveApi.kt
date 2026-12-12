@@ -464,6 +464,8 @@ object LiveManager {
     suspend fun adminTeachers(): TeacherAdminData = request("admin_teacher_requests", true)
     suspend fun adminTeacherDecide(id: String, approve: Boolean, note: String): JsonObject =
         request("admin_teacher_decide", true) { put("id", id); put("approve", approve); put("note", note) }
+    /** Main admin only: a one-time code (30 minutes) that lets the person with this email set a new password. */
+    suspend fun adminResetCode(email: String): JsonObject = request("admin_reset_code", true) { put("email", email) }
     suspend fun adminTeacherRevoke(accountId: String): JsonObject =
         request("admin_teacher_revoke", true) { put("account_id", accountId) }
 
