@@ -50,6 +50,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.pastq.cbt.data.LiveManager
 import com.pastq.cbt.data.LiveResults
 import com.pastq.cbt.data.Repository
+import com.pastq.cbt.data.TopicShow
 import com.pastq.cbt.data.ScoreStatus
 import java.text.DateFormat
 import java.util.Date
@@ -59,7 +60,7 @@ fun PracticeScreen(repo: Repository, onBack: () -> Unit) {
     val vm: PracticeViewModel = viewModel(factory = viewModelFactory { initializer { PracticeViewModel(repo) } })
     val ctx = androidx.compose.ui.platform.LocalContext.current
     androidx.compose.runtime.LaunchedEffect(vm.questions) { QuestionImages.prefetch(ctx, vm.questions.map { it.image }) }
-    Scaffold(topBar = { BackBar(Session.practiceSubject, onBack) }) { pad ->
+    Scaffold(topBar = { BackBar(when (Session.practiceRevision) { "saved" -> "Saved questions"; "wrong" -> "Questions I got wrong"; else -> Session.practiceSubject }, onBack) }) { pad ->
         when {
             vm.loading -> Column(Modifier.fillMaxSize().padding(pad), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                 CircularProgressIndicator()
@@ -69,7 +70,10 @@ fun PracticeScreen(repo: Repository, onBack: () -> Unit) {
             }
             else -> Column(Modifier.padding(pad).padding(16.dp).fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                    Text("Question ${vm.index + 1} of ${vm.questions.size}", style = MaterialTheme.typography.labelLarge)
+                    Text(
+                        "Question ${vm.index + 1} of ${vm.questions.size}" + if (Session.practiceRevision.isNotEmpty()) "  ·  ${vm.questions[vm.index].subject}" else "",
+                        style = MaterialTheme.typography.labelLarge,
+                    )
                     if (vm.topic.isNotEmpty()) Text("Topic: ${vm.topic}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                     QuestionCard(
                         q = vm.questions[vm.index],
@@ -78,6 +82,8 @@ fun PracticeScreen(repo: Repository, onBack: () -> Unit) {
                         onPick = vm::pick,
                         modifier = Modifier.padding(top = 8.dp),
                     )
+                    val isSaved = vm.saved[vm.questions[vm.index].id] == true
+                    TextButton(onClick = vm::toggleSaved) { Text(if (isSaved) "★ Saved for revision" else "☆ Save for revision") }
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     OutlinedButton(
@@ -380,6 +386,32 @@ fun HistoryScreen(repo: Repository, onBack: () -> Unit) {
                     }
                 }
             }
+        }
+    }
+}
+
+
+/** Revision: go over the questions that were answered wrong in practice, or that were saved with the star. */
+@Composable
+fun RevisionScreen(repo: Repository, onStart: () -> Unit, onBack: () -> Unit) {
+    var wrong by remember { mutableStateOf<Int?>(null) }
+    var saved by remember { mutableStateOf<Int?>(null) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        wrong = repo.questionsByIds(repo.revisionIds("wrong")).size
+        saved = repo.questionsByIds(repo.revisionIds("saved")).size
+    }
+    Scaffold(topBar = { BackBar("Revision", onBack) }) { pad ->
+        Column(Modifier.padding(pad).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Go over the questions you got wrong or saved while practising. Save a question with the star button under it.", style = MaterialTheme.typography.bodyMedium)
+            Button(
+                onClick = { Session.practiceRevision = "wrong"; Session.practiceTopic = ""; Session.practiceShow = TopicShow.All; onStart() },
+                enabled = (wrong ?: 0) > 0, modifier = Modifier.fillMaxWidth(),
+            ) { Text("Questions I got wrong (${wrong ?: "…"})") }
+            Text("A right answer takes a question off this list.", style = MaterialTheme.typography.bodySmall)
+            Button(
+                onClick = { Session.practiceRevision = "saved"; Session.practiceTopic = ""; Session.practiceShow = TopicShow.All; onStart() },
+                enabled = (saved ?: 0) > 0, modifier = Modifier.fillMaxWidth(),
+            ) { Text("Saved questions (${saved ?: "…"})") }
         }
     }
 }

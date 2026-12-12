@@ -150,6 +150,7 @@ let SUBJECTS = []; // [{name, count}]
 const TOPICS_URL = 'https://wyzswbklytklzbcmihsh.supabase.co/rest/v1/pastq_topics?select=subject,topic,sort&order=subject,sort';
 const TOPICS_KEY = 'sb_publishable_E21JIx3tbNTX9K3bhR6Ieg_fZRL1xqj'; // public, read-only (same key as the apps)
 let TOPIC_ORDER = store.get('topicOrder', {}); // subject -> topic names in syllabus order
+let BOOK = store.get('qbook', {});             // question id -> 1 when saved for revision
 let PROG = store.get('qprog', {});             // question id -> 1 (last answer right) or 0 (last answer wrong)
 function loadTopicOrder() {
   fetch(TOPICS_URL, { headers: { apikey: TOPICS_KEY } })
@@ -184,6 +185,16 @@ function topicStats(subject) {
 function recordAnswer(q, right) {
   PROG[q.id] = right ? 1 : 0;
   store.set('qprog', PROG);
+}
+const toggleBook = (id) => { if (BOOK[id]) delete BOOK[id]; else BOOK[id] = 1; store.set('qbook', BOOK); };
+/** Revision lists: questions whose last answer was wrong, or that the student saved. */
+const revList = (kind) => DATA.filter((q) => (kind === 'saved' ? BOOK[q.id] : PROG[q.id] === 0));
+function revisionPage() {
+  const w = revList('wrong').length, s = revList('saved').length;
+  return `${bar('Revision', '#/')}<div class="page">
+    <p class="muted">Go over the questions you got wrong or saved while practising. Saving is done with the star button under a question.</p>
+    <button class="tile" data-act="rvStart" data-v="wrong"${w ? '' : ' disabled'}><b>Questions I got wrong</b><span>${w ? `${w} to go over (a right answer takes a question off this list)` : 'Nothing here yet. Wrong answers in practice appear here.'}</span></button>
+    <button class="tile" data-act="rvStart" data-v="saved"${s ? '' : ' disabled'}><b>Saved questions</b><span>${s ? `${s} saved` : 'Nothing saved yet'}</span></button></div>`;
 }
 const SHOW_LABELS = { all: 'All', new: 'Not tried yet', missed: 'Got it wrong' };
 /** The topic list shown in practice and in the theory screen: name, size, progress bar. */
@@ -222,7 +233,7 @@ function applyDeepLink(h) {
   const subj = SUBJECTS.find((x) => slug(x.name) === slug(qp.get('subject')));
   if (subj) {
     const topic = [...topicStats(subj.name).keys()].find((t) => slug(t) === slug(qp.get('topic'))) || '';
-    if (path === '#/practice') Object.assign(S.practice, { subject: subj.name, types: new Set(), year: '', topic, show: 'all' });
+    if (path === '#/practice') Object.assign(S.practice, { subject: subj.name, rev: '', types: new Set(), year: '', topic, show: 'all' });
     else if (typeof T !== 'undefined') Object.assign(T, { subject: subj.name, kind: '', types: new Set(), year: '', topic });
     TQ = '';
   }
@@ -257,7 +268,7 @@ const isRight = (q, picked) => picked && picked === String(q.answer || '').trim(
 
 /* ---------- state ---------- */
 const S = {
-  practice: { subject: '', types: new Set(), year: '', topic: '', show: 'all', list: [], i: 0, picked: {} },
+  practice: { subject: '', rev: '', types: new Set(), year: '', topic: '', show: 'all', list: [], i: 0, picked: {} },
   setup: { utme: true, chosen: new Set(), per: 20, types: new Set(), h: 2, m: 0 },
   exam: store.get('exam', null), // in-progress exam, survives a page refresh
   outcome: null,
@@ -317,6 +328,7 @@ function home() {
     <button class="tile" data-act="go" data-to="#/theory"><b>Theory &amp; practical</b><span>Past theory papers to work on paper, then check the answer</span></button>
     <button class="tile" data-act="go" data-to="#/exam"><b>CBT exam</b><span>Timed exam like the real UTME</span></button>
     <button class="tile" data-act="go" data-to="#/live"><b>Live test</b><span>${typeof L !== 'undefined' && L.cfg ? 'You are in "' + esc(L.cfg.title) + '". Tap to continue' : 'Join your teacher\'s test with a code'}</span></button>
+    <button class="tile" data-act="go" data-to="#/revision"><b>Revision</b><span>${revList('wrong').length} got wrong · ${revList('saved').length} saved</span></button>
     <button class="tile" data-act="go" data-to="#/results"><b>Past results</b><span>${results.length ? results.length + ' saved on this phone' : 'Nothing yet'}</span></button>
     <p class="muted small" style="margin-top:1.5rem">Questions come from MySchool, Nigerianscholar (Ulearngo), ALOC, ExamWiseNG and NAIJAPREP, used with permission or open licence. Free, no ads.</p>
   </div>`;
@@ -346,6 +358,7 @@ function practiceSetup() {
 }
 const practiceList = () => {
   const p = S.practice;
+  if (p.rev) return revList(p.rev);
   return subjectQs(p.subject, p.types)
     .filter((q) => !p.year || q.year === p.year)
     .filter((q) => !p.topic || topicOf(q) === p.topic)
@@ -366,12 +379,13 @@ function practiceRun() {
   const feedback = picked
     ? `<div class="note ${picked === right ? 'good' : 'bad'}">${picked === right ? 'Correct!' : `Wrong. The answer is ${right ? right.toUpperCase() : '?'}.`}</div>
        ${explainBox(q.id, q.solution)}` : '';
-  return `${bar(S.practice.subject, '#/practice')}<div class="page">
+  return `${p.rev ? bar(p.rev === 'saved' ? 'Saved questions' : 'Got wrong', '#/revision') : bar(S.practice.subject, '#/practice')}<div class="page">
     <div class="progress"><i style="width:${pct(p.i + 1, p.list.length)}%"></i></div>
-    <div class="qmeta"><span>Question ${p.i + 1} of ${p.list.length}</span><span>${[typeLabel(q.type), q.year].filter(Boolean).join(' · ')}</span></div>
+    <div class="qmeta"><span>Question ${p.i + 1} of ${p.list.length}${p.rev ? ' · ' + esc(q.subject) : ''}</span><span>${[typeLabel(q.type), q.year].filter(Boolean).join(' · ')}</span></div>
     ${q.topic ? `<p class="muted small" style="margin:.1rem 0 .4rem">Topic: ${esc(q.topic)}</p>` : ''}
     ${q.section && q.section.trim() ? `<div class="section">${rich(q.section)}</div>` : ''}
     <div class="qtext">${rich(q.question)}</div>${picsHtml(q)}${opts}${feedback}
+    <p><button class="ghost small" data-act="pBook" aria-pressed="${BOOK[q.id] ? 'true' : 'false'}">${BOOK[q.id] ? '★ Saved for revision' : '☆ Save for revision'}</button></p>
   </div>
   <div class="footer"><div class="row">
     <button class="grow" data-act="pPrev"${p.i === 0 ? ' disabled' : ''}>Previous</button>
@@ -648,6 +662,7 @@ function route(keep) {
     case '#/result': html = resultView(); break;
     case '#/review': html = reviewView(); break;
     case '#/results': html = pastResults(); break;
+    case '#/revision': html = revisionPage(); break;
     default: html = home();
   }
   $app.innerHTML = html;
@@ -673,11 +688,13 @@ const ACTIONS = {
     const u = location.origin + location.pathname + el.dataset.path + '?subject=' + slug(el.dataset.subject) + '&topic=' + slug(el.dataset.v);
     (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(() => { el.textContent = 'Link copied'; }, () => prompt('Copy this link', u));
   },
-  pSubject: (el) => { TQ = ''; Object.assign(S.practice, { subject: el.dataset.v, types: new Set(), year: '', topic: '', show: 'all' }); route(true); },
+  pSubject: (el) => { TQ = ''; Object.assign(S.practice, { subject: el.dataset.v, rev: '', types: new Set(), year: '', topic: '', show: 'all' }); route(true); },
   pTopic: (el) => { S.practice.topic = el.dataset.v; route(true); },
   pShow: (el) => { S.practice.show = el.dataset.v; route(true); },
   pNextTopic: (el) => { const p = S.practice; p.topic = el.dataset.v; p.show = 'all'; p.list = shuffle(practiceList()); p.i = 0; p.picked = {}; go('#/practice/run'); },
   pType: (el) => { const v = el.dataset.v; if (v === '') S.practice.types.clear(); else toggle(S.practice.types, v); route(true); },
+  pBook: () => { const p = S.practice; toggleBook(p.list[p.i].id); route(true); },
+  rvStart: (el) => { const p = S.practice; Object.assign(p, { rev: el.dataset.v, subject: '', topic: '', year: '', types: new Set(), show: 'all' }); p.list = shuffle(practiceList()); p.i = 0; p.picked = {}; go('#/practice/run'); },
   pStart: () => { const p = S.practice; p.list = shuffle(practiceList()); p.i = 0; p.picked = {}; go('#/practice/run'); },
   pPick: (el) => { const p = S.practice; if (!p.picked[p.i]) { p.picked[p.i] = el.dataset.v; recordAnswer(p.list[p.i], isRight(p.list[p.i], el.dataset.v)); } route(true); },
   pPrev: () => { S.practice.i = Math.max(0, S.practice.i - 1); route(); },

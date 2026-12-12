@@ -12,6 +12,7 @@ class Repository(private val context: Context, private val db: AppDatabase) {
     private val qDao = db.questions()
     private val rDao = db.results()
     private val progress = PracticeProgress(context)
+    private val bookmarks = Bookmarks(context)
 
     val subjectCounts: Flow<List<SubjectCount>> = qDao.subjectCounts()
     val results: Flow<List<ExamResultEntity>> = rDao.all()
@@ -63,6 +64,18 @@ class Repository(private val context: Context, private val db: AppDatabase) {
     suspend fun progressMap(): Map<String, Boolean> = withContext(Dispatchers.IO) { progress.all() }
 
     fun recordAnswer(id: String, right: Boolean) = progress.record(id, right)
+
+    fun bookmarkIds(): Set<String> = bookmarks.ids()
+    fun toggleBookmark(id: String): Boolean = bookmarks.toggle(id)
+
+    /** Revision lists. "wrong" = last practice answer was wrong, "saved" = starred by the student. */
+    suspend fun revisionIds(kind: String): List<String> = withContext(Dispatchers.IO) {
+        if (kind == "saved") bookmarks.ids().toList() else progress.all().filterValues { !it }.keys.toList()
+    }
+
+    suspend fun questionsByIds(ids: List<String>): List<QuestionEntity> = withContext(Dispatchers.IO) {
+        ids.chunked(500).flatMap { qDao.byIds(it) }
+    }
 
     suspend fun hasTopics(subject: String): Boolean = qDao.topicCount(subject) > 0
 

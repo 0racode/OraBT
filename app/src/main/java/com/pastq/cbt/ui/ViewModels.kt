@@ -35,6 +35,8 @@ class PracticeViewModel(private val repo: Repository) : ViewModel() {
     var nextTopic by mutableStateOf("")
         private set
     private var show = Session.practiceShow
+    private val revision = Session.practiceRevision
+    val saved: SnapshotStateMap<String, Boolean> = mutableStateMapOf()
 
     init {
         load()
@@ -44,8 +46,11 @@ class PracticeViewModel(private val repo: Repository) : ViewModel() {
         viewModelScope.launch {
             loading = true
             val subject = Session.practiceSubject
-            var list = repo.practice(subject, Session.practiceType, Session.practiceYear, topic)
-            if (show != TopicShow.All) {
+            saved.clear()
+            repo.bookmarkIds().forEach { saved[it] = true }
+            var list = if (revision.isNotEmpty()) repo.questionsByIds(repo.revisionIds(revision)).shuffled()
+            else repo.practice(subject, Session.practiceType, Session.practiceYear, topic)
+            if (revision.isEmpty() && show != TopicShow.All) {
                 val progress = repo.progressMap()
                 list = when (show) {
                     TopicShow.New -> list.filter { !progress.containsKey(it.id) }
@@ -53,7 +58,7 @@ class PracticeViewModel(private val repo: Repository) : ViewModel() {
                     TopicShow.All -> list
                 }
             }
-            nextTopic = repo.nextTopic(subject, Session.practiceType, Session.practiceYear, topic)
+            nextTopic = if (revision.isNotEmpty()) "" else repo.nextTopic(subject, Session.practiceType, Session.practiceYear, topic)
             picked.clear()
             index = 0
             questions = list
@@ -66,6 +71,11 @@ class PracticeViewModel(private val repo: Repository) : ViewModel() {
         picked[index] = letter
         val q = questions[index]
         repo.recordAnswer(q.id, letter == q.answer.trim().lowercase().firstOrNull())
+    }
+
+    fun toggleSaved() {
+        val q = questions.getOrNull(index) ?: return
+        if (repo.toggleBookmark(q.id)) saved[q.id] = true else saved.remove(q.id)
     }
 
     /** Moves on to the next topic of the syllabus, starting with all its questions. */

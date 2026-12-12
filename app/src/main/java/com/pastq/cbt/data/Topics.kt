@@ -83,6 +83,17 @@ class PracticeProgress(context: Context) {
     }
 }
 
+/** Questions the student saved for revision (the star button). Kept on the phone only. */
+class Bookmarks(context: Context) {
+    private val prefs = context.getSharedPreferences("bookmarks", Context.MODE_PRIVATE)
+    fun ids(): Set<String> = prefs.all.filterValues { it == true }.keys.toSet()
+    fun toggle(id: String): Boolean {
+        val now = !(prefs.getBoolean(id, false))
+        if (now) prefs.edit().putBoolean(id, true).apply() else prefs.edit().remove(id).apply()
+        return now
+    }
+}
+
 /** Theory and practical questions whose answer the student has looked at ("reviewed"). Kept on the phone only. */
 class TheoryProgress(context: Context) {
     private val prefs = context.getSharedPreferences("theory_reviewed", Context.MODE_PRIVATE)

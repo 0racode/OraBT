@@ -43,6 +43,7 @@ import com.pastq.cbt.ui.ExamSetupScreen
 import com.pastq.cbt.ui.HistoryScreen
 import com.pastq.cbt.ui.HomeScreen
 import com.pastq.cbt.ui.PracticeScreen
+import com.pastq.cbt.ui.RevisionScreen
 import com.pastq.cbt.ui.PracticeSetupScreen
 import com.pastq.cbt.ui.TopicPickScreen
 import com.pastq.cbt.ui.ResultScreen
@@ -100,6 +101,7 @@ class MainActivity : ComponentActivity() {
                                 onAccount = { nav.navigate("account") },
                                 onLive = { nav.navigate("liveJoin") },
                                 onTheory = { nav.navigate("theory") },
+                                onRevision = { nav.navigate("revision") },
                             )
                         }
                         composable("theory") { TheoryScreen(onBack = { nav.popBackStack() }) }
@@ -152,6 +154,7 @@ class MainActivity : ComponentActivity() {
                         composable("practiceTopics") {
                             TopicPickScreen(repo, onStart = { nav.navigate("practice") }, onBack = { nav.popBackStack() })
                         }
+                        composable("revision") { RevisionScreen(repo, onStart = { nav.navigate("practice") }, onBack = { nav.popBackStack() }) }
                         composable("practice") { PracticeScreen(repo, onBack = { nav.popBackStack() }) }
                         composable("examSetup") {
                             ExamSetupScreen(repo, onStart = { nav.navigate("exam") }, onBack = { nav.popBackStack() })
