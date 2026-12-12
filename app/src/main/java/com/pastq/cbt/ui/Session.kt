@@ -36,6 +36,9 @@ object Session {
     var practiceTopic: String = ""
     var practiceShow: TopicShow = TopicShow.All
 
+    /** Set when practising a revision list: "wrong" or "saved" (practiceSubject is then ignored). */
+    var practiceRevision: String = ""
+
     var examConfig: ExamConfig? = null
     var review: List<ReviewItem> = emptyList()
     var outcome: ExamOutcome? = null

@@ -51,6 +51,9 @@ interface QuestionDao {
     )
     suspend fun practice(subject: String, types: String, year: String, topic: String): List<QuestionEntity>
 
+    @Query("SELECT * FROM questions WHERE id IN (:ids)")
+    suspend fun byIds(ids: List<String>): List<QuestionEntity>
+
     /** Ids and topics of the questions that have a topic, for the same filters as [practice] (topic list with counts). */
     @Query(
         "SELECT id, topic FROM questions WHERE subject = :subject AND topic != '' " +

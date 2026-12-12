@@ -119,6 +119,7 @@ fun HomeScreen(
     onAccount: () -> Unit,
     onLive: () -> Unit,
     onTheory: () -> Unit = {},
+    onRevision: () -> Unit = {},
 ) {
     val account by AuthManager.account.collectAsStateWithLifecycle()
     val counts by repo.subjectCounts.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -171,6 +172,7 @@ fun HomeScreen(
                         Button(onClick = onPractice, modifier = Modifier.fillMaxWidth()) { Text("Practice by subject") }
                         Button(onClick = onExam, modifier = Modifier.fillMaxWidth()) { Text("Take a timed CBT exam") }
                         OutlinedButton(onClick = onTheory, modifier = Modifier.fillMaxWidth()) { Text("Theory & practical questions") }
+                        OutlinedButton(onClick = onRevision, modifier = Modifier.fillMaxWidth()) { Text("Revision: wrong & saved questions") }
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             OutlinedButton(onClick = onLeaderboard, modifier = Modifier.weight(1f)) { Text("Leaderboard") }
                             OutlinedButton(onClick = onAccount, modifier = Modifier.weight(1f)) {
@@ -251,6 +253,7 @@ fun PracticeSetupScreen(repo: Repository, onStart: () -> Unit, onTopics: () -> U
                     Button(
                         enabled = subject.isNotEmpty() && !starting,
                         onClick = {
+                            Session.practiceRevision = ""
                             Session.practiceSubject = subject
                             Session.practiceType = selectedTypes.sorted().joinToString(",")
                             Session.practiceYear = year
