@@ -53,7 +53,7 @@ fun UpdateBanner(modifier: Modifier = Modifier) {
             is UpdateState.NeedsPermission -> BannerCard {
                 Text("One quick step", style = MaterialTheme.typography.titleSmall)
                 Text(
-                    "Allow PastQ CBT to install updates, then come back to this app. " +
+                    "Allow PastQ to install updates, then come back to this app. " +
                         "Nothing is lost, and the update continues by itself when you return.",
                     style = MaterialTheme.typography.bodyMedium,
                 )

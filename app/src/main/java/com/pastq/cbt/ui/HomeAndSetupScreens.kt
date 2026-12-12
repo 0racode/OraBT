@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.height
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -152,16 +153,26 @@ fun HomeScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     UpdateBanner()
-                    Text("PastQ CBT", style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.primary)
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Box(Modifier.width(22.dp).height(1.5.dp).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)))
+                    androidx.compose.foundation.Image(
+                        painter = androidx.compose.ui.res.painterResource(com.pastq.cbt.R.drawable.ic_mark),
+                        contentDescription = null,
+                        modifier = Modifier.size(72.dp),
+                    )
+                    Text(
+                        androidx.compose.ui.text.buildAnnotatedString {
+                            withStyle(androidx.compose.ui.text.SpanStyle(fontWeight = androidx.compose.ui.text.font.FontWeight.Light)) { append("Past") }
+                            withStyle(androidx.compose.ui.text.SpanStyle(fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)) { append("Q") }
+                        },
+                        style = MaterialTheme.typography.displayMedium.copy(letterSpacing = 2.sp),
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Box(Modifier.width(18.dp).height(1.dp).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)))
                         Text(
-                            "by Oracle",
-                            style = MaterialTheme.typography.titleMedium.copy(letterSpacing = 3.sp),
-                            fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+                            "CRAFTED BY ORACLE",
+                            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 3.sp),
                             color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
                         )
-                        Box(Modifier.width(22.dp).height(1.5.dp).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)))
+                        Box(Modifier.width(18.dp).height(1.dp).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)))
                     }
                     Text("UTME, WASSCE & Post-UTME past questions", style = MaterialTheme.typography.bodyLarge)
                     if (seeding) {
@@ -189,10 +200,6 @@ fun HomeScreen(
                             OutlinedButton(onClick = onHistory, modifier = Modifier.fillMaxWidth()) { Text("My results") }
                         }
                         OutlinedButton(onClick = onDownload, modifier = Modifier.fillMaxWidth()) { Text("Download more questions") }
-                        Text(
-                            "Past questions courtesy of MySchool (myschool.ng), Nigerianscholar (Ulearngo, app.ulearngo.com), ALOC, NaijaPrep and ExamWiseNG. PastQ CBT is free and has no ads.",
-                            style = MaterialTheme.typography.bodySmall,
-                        )
                     }
                     VersionFooter()
                 }

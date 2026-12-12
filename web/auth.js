@@ -7,6 +7,8 @@
 const AUTH_URL = 'https://wyzswbklytklzbcmihsh.supabase.co/functions/v1/pastq-auth';
 const AUTH_KEY = 'sb_publishable_E21JIx3tbNTX9K3bhR6Ieg_fZRL1xqj'; // public key, same one the apps use
 
+/** The PastQ mark (mirrored p and q) with the wordmark, used on the sign-in page and the home page. */
+const brandHtml = () => `<div class="brand"><svg viewBox="20 20 68 68" width="56" height="56" aria-hidden="true"><defs><linearGradient id="bg1" gradientUnits="userSpaceOnUse" x1="0" y1="28" x2="0" y2="80"><stop offset="0" stop-color="#A8F0C6"/><stop offset="1" stop-color="#4FBF86"/></linearGradient></defs><path fill="none" stroke="url(#bg1)" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" d="M28.0,32.0 V77.0 M28.0,45.0 a13.0,13.0 0 1,0 26.0,0 a13.0,13.0 0 1,0 -26.0,0 M80.0,32.0 V77.0 M54.0,45.0 a13.0,13.0 0 1,0 26.0,0 a13.0,13.0 0 1,0 -26.0,0"/></svg><h1><span class="bl">Past</span><span class="bq">Q</span></h1></div>`;
 const A = { mode: 'in', code: '', info: '', first: '', last: '', email: '', password: '', busy: false, error: '', session: null };
 
 function authRead() {
@@ -57,7 +59,7 @@ const PQAuth = {
   screen() {
     const up = A.mode === 'up', rs = A.mode === 'reset';
     return `<div class="page auth">
-      <h1>PastQ CBT</h1>
+      ${brandHtml()}
       <p class="muted">${rs ? 'Ask the PastQ admin for a reset code. It works once and lasts 30 minutes.' : up ? 'Create your free account to continue.' : 'Sign in to continue.'} The same account works in the Android app.</p>
       ${A.info ? `<p class="note info" role="status">${esc(A.info)}</p>` : ''}
       ${rs ? '' : `<div class="chips" role="tablist">
@@ -139,7 +141,7 @@ async function authSubmit() {
 
 const AUTH_ACTIONS = {
   authMode: (el) => { A.mode = el.dataset.v === 'up' ? 'up' : el.dataset.v === 'reset' ? 'reset' : 'in'; A.error = ''; A.info = ''; A.password = ''; route(); },
-  authOut: () => { if (confirm('Sign out of PastQ CBT on this device?')) PQAuth.signOut(); },
+  authOut: () => { if (confirm('Sign out of PastQ on this device?')) PQAuth.signOut(); },
 };
 
 document.addEventListener('input', (ev) => {
