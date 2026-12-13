@@ -67,6 +67,6 @@ jobs:
         run: |
           NOTES=$(git log -1 --pretty=%B | head -5)
           gh release create "build-${{ github.run_number }}" "PastQ-CBT-${{ github.run_number }}.apk" \
-            --title "PastQ CBT 1.${{ github.run_number }}" \
+            --title "PastQ 1.${{ github.run_number }}" \
             --notes "$NOTES" \
             --latest

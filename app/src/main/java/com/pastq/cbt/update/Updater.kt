@@ -227,7 +227,7 @@ object Updater {
         val file = fileFor(info.code)
         file.delete()
         val request = DownloadManager.Request(Uri.parse(info.url))
-            .setTitle("PastQ ${info.name}")
+            .setTitle(info.name)
             .setMimeType("application/vnd.android.package-archive")
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
             .setDestinationInExternalFilesDir(app, Environment.DIRECTORY_DOWNLOADS, file.name)
