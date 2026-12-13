@@ -8,7 +8,7 @@ const AUTH_URL = 'https://wyzswbklytklzbcmihsh.supabase.co/functions/v1/pastq-au
 const AUTH_KEY = 'sb_publishable_E21JIx3tbNTX9K3bhR6Ieg_fZRL1xqj'; // public key, same one the apps use
 
 /** The PastQ mark (mirrored p and q) with the wordmark, used on the sign-in page and the home page. */
-const brandHtml = () => `<div class="brand"><svg viewBox="20 20 68 68" width="56" height="56" aria-hidden="true"><defs><linearGradient id="bg1" gradientUnits="userSpaceOnUse" x1="0" y1="28" x2="0" y2="80"><stop offset="0" stop-color="#A8F0C6"/><stop offset="1" stop-color="#4FBF86"/></linearGradient></defs><path fill="none" stroke="url(#bg1)" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" d="M28.0,32.0 V77.0 M28.0,45.0 a13.0,13.0 0 1,0 26.0,0 a13.0,13.0 0 1,0 -26.0,0 M80.0,32.0 V77.0 M54.0,45.0 a13.0,13.0 0 1,0 26.0,0 a13.0,13.0 0 1,0 -26.0,0"/></svg><h1><span class="bl">Past</span><span class="bq">Q</span></h1></div>`;
+const brandHtml = () => `<div class="brand"><img class="hero" src="hero.png" alt="" width="230"><h1><span class="bl">Past</span><span class="bq">Q</span></h1></div>`;
 const A = { mode: 'in', step: 1, question: '', challenge: '', answer: '', code: '', info: '', first: '', last: '', email: '', password: '', busy: false, error: '', session: null };
 
 function authRead() {

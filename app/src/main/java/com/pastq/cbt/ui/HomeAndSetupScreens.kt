@@ -155,9 +155,10 @@ fun HomeScreen(
                 ) {
                     UpdateBanner()
                     androidx.compose.foundation.Image(
-                        painter = androidx.compose.ui.res.painterResource(com.pastq.cbt.R.drawable.ic_mark),
+                        painter = androidx.compose.ui.res.painterResource(com.pastq.cbt.R.drawable.home_hero),
                         contentDescription = null,
-                        modifier = Modifier.size(72.dp),
+                        contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                        modifier = Modifier.width(230.dp),
                     )
                     Text(
                         androidx.compose.ui.text.buildAnnotatedString {

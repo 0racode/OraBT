@@ -1,6 +1,6 @@
 // Offline support: the app files and the question bank are kept on the phone after the first visit.
-const VERSION = 'pastq-web-20';
-const SHELL = ['./', 'index.html', 'auth.js', 'app.js', 'live.js', 'theory.js', 'style.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/apple-touch-icon.png',
+const VERSION = 'pastq-web-21';
+const SHELL = ['./', 'index.html', 'auth.js', 'app.js', 'live.js', 'theory.js', 'style.css', 'manifest.webmanifest', 'hero.png', 'icons/icon-192.png', 'icons/apple-touch-icon.png',
   'vendor/katex/katex.min.js', 'vendor/katex/katex.min.css',
   'vendor/katex/fonts/KaTeX_AMS-Regular.woff2',
   'vendor/katex/fonts/KaTeX_Caligraphic-Bold.woff2',
