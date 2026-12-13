@@ -147,3 +147,7 @@ input.text[type=search] { margin: .2rem 0 .6rem; }
 .auth .qbig { font-size: 1.4rem; margin: 1rem 0 .4rem; }
 
 .brand .hero { width: 230px; max-width: 70%; height: auto; }
+.brand .by { display: flex; align-items: center; gap: .6rem; font-size: .8rem; opacity: .85; }
+.brand .by i { font-weight: 300; }
+.brand .by b { font-weight: 600; letter-spacing: .3em; }
+.brand .by::before, .brand .by::after { content: ''; width: 18px; height: 1px; background: #4FBF86; opacity: .6; }
