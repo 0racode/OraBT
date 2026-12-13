@@ -21,6 +21,8 @@ data class AuthRequest(
     val phone: String? = null,
     val reason: String? = null,
     val code: String? = null,
+    val challenge: String? = null,
+    val answer: String? = null,
 )
 
 @Serializable
@@ -46,6 +48,10 @@ data class AuthReply(
     val role: String? = null,
     val request: TeacherRequestInfo? = null,
     val reapply_after: String? = null,
+    /** Forgot password: the maths question and its signed challenge (reset_start), and the code to show (reset_challenge). */
+    val question: String? = null,
+    val challenge: String? = null,
+    val code: String? = null,
 )
 
 @Serializable

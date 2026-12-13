@@ -1,6 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 
-// PastQ accounts: sign up, log in, reset password (admin code), profile, log out. Own session tokens; passwords hashed with PBKDF2.
+// PastQ accounts: sign up, log in, reset password (maths question, then an on-screen code, or an admin code), profile, log out. Own session tokens; passwords hashed with PBKDF2.
 // verify_jwt is off because this function does its own authentication (session token) and rate limiting.
 // A first name is required at sign-up and cannot be blanked later (it is the name shown in live tests and on leaderboards).
 //
@@ -113,6 +113,84 @@ function reapplyAfter(req: any): string | null {
   return at > Date.now() ? new Date(at).toISOString() : null;
 }
 
+
+// ----- Forgot password without the admin -----
+// 1. reset_start: email + first name. The reply is always a small maths question (same whether or not they matched, so nothing leaks yet).
+// 2. reset_challenge: the answer. If right and the email and first name matched, a 6-digit code is made and sent back to show on screen.
+// 3. reset_password: email + that code + new password.
+// The question is signed (HMAC) so the server keeps no state; the answer is never in the token. Tries are limited per email and per device.
+const hmac = async (msg: string) => {
+  const k = await crypto.subtle.importKey("raw", new TextEncoder().encode("pastq-reset:" + KEY), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return hex(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(msg)));
+};
+function mathQuestion() {
+  const r = (n: number) => crypto.getRandomValues(new Uint32Array(1))[0] % n;
+  const kind = r(3);
+  let a: number, b: number, q: string, ans: number;
+  if (kind === 0) { a = 10 + r(40); b = 10 + r(40); q = `${a} + ${b}`; ans = a + b; }
+  else if (kind === 1) { a = 30 + r(60); b = 10 + r(a - 15); q = `${a} - ${b}`; ans = a - b; }
+  else { a = 3 + r(8); b = 3 + r(8); q = `${a} × ${b}`; ans = a * b; }
+  return { q, ans };
+}
+
+// The question is written by AI (so it varies), but the answer is always worked out here by a tiny safe calculator,
+// never taken from the AI. Anything odd (not a plain sum, non-whole answer, too big) is thrown away and a local question is used.
+function evalExpr(src: string): number | null {
+  const t = src.replace(/\s+/g, "").replace(/[x*]/gi, "×").replace(/−/g, "-");
+  if (!t || t.length > 30 || !/^[\d+\-×()]+$/.test(t)) return null;
+  let i = 0;
+  const num = (): number | null => {
+    if (t[i] === "(") { i++; const v = add(); if (v === null || t[i] !== ")") return null; i++; return v; }
+    const m = /^\d{1,2}/.exec(t.slice(i)); if (!m) return null; i += m[0].length; return Number(m[0]);
+  };
+  const mul = (): number | null => {
+    let v = num(); if (v === null) return null;
+    while (t[i] === "×") { i++; const w = num(); if (w === null) return null; v *= w; }
+    return v;
+  };
+  const add = (): number | null => {
+    let v = mul(); if (v === null) return null;
+    while (t[i] === "+" || t[i] === "-") { const op = t[i++]; const w = mul(); if (w === null) return null; v = op === "+" ? v + w : v - w; }
+    return v;
+  };
+  const v = add();
+  return v !== null && i === t.length && Number.isInteger(v) && v >= 0 && v <= 999 ? v : null;
+}
+async function vaultSecret(name: string): Promise<string | null> {
+  try {
+    const r = await rest("rpc/pastq_secret", { method: "POST", body: JSON.stringify({ secret_name: name }) });
+    if (!r.ok) return null;
+    const v = await r.json();
+    return typeof v === "string" && v ? v : null;
+  } catch { return null; }
+}
+async function aiMathQuestion(): Promise<{ q: string; ans: number }> {
+  try {
+    const key = Deno.env.get("GROQ_API_KEY") || await vaultSecret("GROQ_API_KEY");
+    if (key && (await countEvents("reset_ai", "all", 86400000)) < 300) {
+      await addEvent("reset_ai", "all");
+      const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+        method: "POST", signal: AbortSignal.timeout(6000),
+        headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: "llama-3.3-70b-versatile", temperature: 1, max_tokens: 60, response_format: { type: "json_object" },
+          messages: [
+            { role: "system", content: 'You write one easy mental-arithmetic expression for a 12 year old, to prove a person is not a robot. Use whole numbers under 100 and only + - × and optional brackets, for example (12 + 8) × 3 or 64 - 27 + 5. The result must be a whole number from 0 to 999. Reply ONLY with JSON: {"expr":"..."}' },
+            { role: "user", content: `Make a different one. Seed: ${crypto.randomUUID()}` },
+          ],
+        }),
+      });
+      if (res.ok) {
+        const text = String((await res.json())?.choices?.[0]?.message?.content ?? "");
+        const expr = String(JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1))?.expr ?? "");
+        const ans = evalExpr(expr);
+        if (ans !== null && /[+\-×x*]/i.test(expr)) return { q: expr.replace(/\s+/g, " ").replace(/[x*]/gi, "×").trim(), ans };
+      }
+    }
+  } catch { /* fall back to a local question */ }
+  return mathQuestion();
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
   if (req.method !== "POST") return json({ error: "Use POST." }, 405);
@@ -170,6 +248,56 @@ Deno.serve(async (req) => {
       return json({ error: "Wrong email or password." }, 401);
     }
     return json({ token: await newSession(row.id), profile: profile(row) });
+  }
+
+  if (action === "reset_start") {
+    const email = String(body.email ?? "").trim().toLowerCase();
+    const first = cleanName(body.first_name).toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || email.length > 254) return json({ error: "Enter the email address of your account." }, 400);
+    if (first.length < 2) return json({ error: "Enter your first name." }, 400);
+    if ((await countEvents("reset_start", email, 3600000)) >= 6 || (await countEvents("reset_start_ip", ip, 3600000)) >= 15) {
+      return json({ error: "Too many tries. Wait a while and try again." }, 429);
+    }
+    await addEvent("reset_start", email);
+    await addEvent("reset_start_ip", ip);
+    const acct = (await (await rest(`pastq_accounts?email=eq.${enc(email)}&select=id,first_name`)).json())?.[0];
+    const match = !!acct && String(acct.first_name ?? "").trim().toLowerCase() === first;
+    const { q, ans } = await aiMathQuestion();
+    const payload: Record<string, unknown> = { e: email, m: match, x: Date.now() + 5 * 60000, n: b64url(crypto.getRandomValues(new Uint8Array(9))) };
+    payload.a = await hmac(`ans:${payload.n}:${ans}`);
+    const pl = b64url(new TextEncoder().encode(JSON.stringify(payload)));
+    return json({ question: q, challenge: `${pl}.${await hmac(pl)}` });
+  }
+
+  if (action === "reset_challenge") {
+    const [pl, sig] = String(body.challenge ?? "").split(".");
+    if (!pl || !sig || sig !== (await hmac(pl))) return json({ error: "That question has expired. Start again." }, 400);
+    let payload: any;
+    try { payload = JSON.parse(new TextDecoder().decode(unb64(pl.replace(/-/g, "+").replace(/_/g, "/")))); } catch { return json({ error: "That question has expired. Start again." }, 400); }
+    if (!payload || payload.x < Date.now()) return json({ error: "That question has expired. Start again." }, 400);
+    if ((await countEvents("reset_issue", payload.e, 3600000)) >= 3 || (await countEvents("reset_fail_ip", ip, 900000)) >= 20) {
+      return json({ error: "Too many tries. Wait a while and try again." }, 429);
+    }
+    const given = String(body.answer ?? "").trim();
+    if (!/^-?\d{1,4}$/.test(given) || payload.a !== (await hmac(`ans:${payload.n}:${Number(given)}`))) {
+      await addEvent("reset_fail_ip", ip);
+      return json({ error: "That answer is not right. Try again with a new question." }, 400);
+    }
+    if (!payload.m) {
+      await addEvent("reset_fail_ip", ip);
+      return json({ error: "We could not find an account with that email and first name. Check them and try again." }, 404);
+    }
+    const acct = (await (await rest(`pastq_accounts?email=eq.${enc(payload.e)}&select=id`)).json())?.[0];
+    if (!acct) return json({ error: "We could not find an account with that email and first name. Check them and try again." }, 404);
+    const code = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000));
+    await rest(`pastq_reset_codes?account_id=eq.${acct.id}`, { method: "DELETE" });
+    const ins = await rest("pastq_reset_codes", {
+      method: "POST", headers: { Prefer: "return=minimal" },
+      body: JSON.stringify({ account_id: acct.id, code_hash: await sha256("pastq-reset:" + code), expires_at: new Date(Date.now() + 15 * 60000).toISOString() }),
+    });
+    if (!ins.ok) return json({ error: "Could not make a code. Try again." }, 500);
+    await addEvent("reset_issue", payload.e);
+    return json({ ok: true, code, minutes: 15 });
   }
 
   // Forgot password: the admin gives the person a one-time code (pastq-live admin_reset_code). The code works once,
