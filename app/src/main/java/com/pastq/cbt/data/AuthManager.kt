@@ -83,7 +83,26 @@ object AuthManager {
         } catch (e: Exception) { e.friendlyMessage() }
     }
 
-    /** Forgot password: the admin gives a one-time code; with it the person sets a new password. Null on success. */
+    /** Forgot password, step 1: email + first name. Returns (question, challenge) or an error message. */
+    suspend fun resetStart(email: String, first: String): Pair<Pair<String, String>?, String?> = withContext(Dispatchers.IO) {
+        try {
+            val r = call(AuthRequest("reset_start", email = email, first_name = first), signedIn = false)
+            val q = r.question
+            val c = r.challenge
+            if (q != null && c != null) Pair(Pair(q, c), null) else Pair(null, r.error ?: "Could not start. Try again.")
+        } catch (e: Exception) { Pair(null, e.friendlyMessage()) }
+    }
+
+    /** Forgot password, step 2: the answer to the maths question. Returns (code to show, error message). */
+    suspend fun resetChallenge(challenge: String, answer: String): Pair<String?, String?> = withContext(Dispatchers.IO) {
+        try {
+            val r = call(AuthRequest("reset_challenge", challenge = challenge, answer = answer), signedIn = false)
+            val code = r.code
+            if (code != null) Pair(code, null) else Pair(null, r.error ?: "Could not get a code. Try again.")
+        } catch (e: Exception) { Pair(null, e.friendlyMessage()) }
+    }
+
+    /** Forgot password, step 3: the code (shown on screen, or given by the admin) with a new password. Null on success. */
     suspend fun resetPassword(email: String, code: String, newPassword: String): String? = withContext(Dispatchers.IO) {
         try {
             call(AuthRequest("reset_password", email = email, code = code, new_password = newPassword), signedIn = false).error

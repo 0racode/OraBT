@@ -9,7 +9,7 @@ const AUTH_KEY = 'sb_publishable_E21JIx3tbNTX9K3bhR6Ieg_fZRL1xqj'; // public key
 
 /** The PastQ mark (mirrored p and q) with the wordmark, used on the sign-in page and the home page. */
 const brandHtml = () => `<div class="brand"><svg viewBox="20 20 68 68" width="56" height="56" aria-hidden="true"><defs><linearGradient id="bg1" gradientUnits="userSpaceOnUse" x1="0" y1="28" x2="0" y2="80"><stop offset="0" stop-color="#A8F0C6"/><stop offset="1" stop-color="#4FBF86"/></linearGradient></defs><path fill="none" stroke="url(#bg1)" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" d="M28.0,32.0 V77.0 M28.0,45.0 a13.0,13.0 0 1,0 26.0,0 a13.0,13.0 0 1,0 -26.0,0 M80.0,32.0 V77.0 M54.0,45.0 a13.0,13.0 0 1,0 26.0,0 a13.0,13.0 0 1,0 -26.0,0"/></svg><h1><span class="bl">Past</span><span class="bq">Q</span></h1></div>`;
-const A = { mode: 'in', code: '', info: '', first: '', last: '', email: '', password: '', busy: false, error: '', session: null };
+const A = { mode: 'in', step: 1, question: '', challenge: '', answer: '', code: '', info: '', first: '', last: '', email: '', password: '', busy: false, error: '', session: null };
 
 function authRead() {
   try {
@@ -57,25 +57,26 @@ const PQAuth = {
   },
   /** The sign-up / sign-in page. */
   screen() {
-    const up = A.mode === 'up', rs = A.mode === 'reset';
+    const up = A.mode === 'up', rs = A.mode === 'reset', st = A.step;
     return `<div class="page auth">
       ${brandHtml()}
-      <p class="muted">${rs ? 'Ask the PastQ admin for a reset code. It works once and lasts 30 minutes.' : up ? 'Create your free account to continue.' : 'Sign in to continue.'} The same account works in the Android app.</p>
+      <p class="muted">${rs ? (st === 1 ? 'Enter the email and first name on your account. We will ask a quick maths question, then give you a code.' : st === 2 ? 'Answer this to continue.' : 'Your code is below. It works once and lasts 15 minutes. Type a new password to finish.') : up ? 'Create your free account to continue.' : 'Sign in to continue.'} The same account works in the Android app.</p>
       ${A.info ? `<p class="note info" role="status">${esc(A.info)}</p>` : ''}
       ${rs ? '' : `<div class="chips" role="tablist">
         <button class="chip" role="tab" data-act="authMode" data-v="in" aria-pressed="${!up}">Sign in</button>
         <button class="chip" role="tab" data-act="authMode" data-v="up" aria-pressed="${up}">Create account</button>
       </div>`}
       <form id="authForm" novalidate>
-        ${up ? `<div class="field"><label class="grow">First name<br><input class="text" data-af="first" value="${esc(A.first)}" maxlength="40" autocomplete="given-name"></label></div>
-        <div class="field"><label class="grow">Last name<br><input class="text" data-af="last" value="${esc(A.last)}" maxlength="40" autocomplete="family-name"></label></div>` : ''}
+        ${up || (rs && st === 1) ? `<div class="field"><label class="grow">${rs ? 'Your first name' : 'First name'}<br><input class="text" data-af="first" value="${esc(A.first)}" maxlength="40" autocomplete="given-name"></label></div>
+        ${rs ? '' : `<div class="field"><label class="grow">Last name<br><input class="text" data-af="last" value="${esc(A.last)}" maxlength="40" autocomplete="family-name"></label></div>`}` : ''}
         <div class="field"><label class="grow">Email<br><input class="text" type="email" inputmode="email" data-af="email" value="${esc(A.email)}" maxlength="254" autocomplete="${up ? 'email' : 'username'}" autocapitalize="none" spellcheck="false"></label></div>
-        ${rs ? `<div class="field"><label class="grow">6-digit reset code<br><input class="text" inputmode="numeric" data-af="code" value="${esc(A.code)}" maxlength="6" autocomplete="one-time-code"></label></div>` : ''}
-        <div class="field"><label class="grow">${rs ? 'New password' : 'Password'}${up || rs ? ' (at least 6 characters)' : ''}<br><input class="text" type="password" data-af="password" value="${esc(A.password)}" maxlength="128" autocomplete="${up || rs ? 'new-password' : 'current-password'}"></label></div>
+        ${rs && st === 2 ? `<p class="qbig"><b>What is ${esc(A.question)} ?</b></p><div class="field"><label class="grow">Your answer<br><input class="text" inputmode="numeric" data-af="answer" value="${esc(A.answer)}" maxlength="5" autocomplete="off"></label></div>` : ''}
+        ${rs && st === 3 ? `<div class="field"><label class="grow">6-digit code<br><input class="text" inputmode="numeric" data-af="code" value="${esc(A.code)}" maxlength="6" autocomplete="one-time-code"></label></div>` : ''}
+        ${rs && st < 3 ? '' : `<div class="field"><label class="grow">${rs ? 'New password' : 'Password'}${up || rs ? ' (at least 6 characters)' : ''}<br><input class="text" type="password" data-af="password" value="${esc(A.password)}" maxlength="128" autocomplete="${up || rs ? 'new-password' : 'current-password'}"></label></div>`}
         ${A.error ? `<p class="note bad" role="alert">${esc(A.error)}</p>` : ''}
-        <button class="primary full" type="submit"${A.busy ? ' disabled' : ''}>${A.busy ? 'Please wait…' : rs ? 'Set new password' : up ? 'Create account' : 'Sign in'}</button>
+        <button class="primary full" type="submit"${A.busy ? ' disabled' : ''}>${A.busy ? 'Please wait…' : rs ? (st === 1 ? 'Continue' : st === 2 ? 'Get my code' : 'Set new password') : up ? 'Create account' : 'Sign in'}</button>
       </form>
-      ${rs ? '<p class="muted small" style="margin-top:1rem"><button class="ghost small" data-act="authMode" data-v="in">Back to sign in</button></p>'
+      ${rs ? `<p class="muted small" style="margin-top:1rem">${st === 1 ? '<button class="ghost small" data-act="authCode">I already have a code from the admin</button> ' : ''}<button class="ghost small" data-act="authMode" data-v="in">Back to sign in</button></p>`
       : `<p class="muted small" style="margin-top:1rem">${up ? 'Already have an account?' : 'New here?'}
         <button class="ghost small" data-act="authMode" data-v="${up ? 'in' : 'up'}">${up ? 'Sign in' : 'Create an account'}</button>
         ${up ? '' : '<button class="ghost small" data-act="authMode" data-v="reset">Forgot password?</button>'}</p>`}
@@ -107,23 +108,43 @@ const PQAuth = {
 };
 window.PQAuth = PQAuth;
 
+/** Forgot password: 1 email + first name, 2 maths question, 3 code + new password. */
+async function resetStep(email) {
+  const st = A.step;
+  if (st === 1 && A.first.trim().length < 2) { A.error = 'Enter your first name.'; return route(); }
+  if (st === 2 && !/^-?\d{1,5}$/.test(A.answer.trim())) { A.error = 'Type the answer as a number.'; return route(); }
+  if (st === 3 && !/^\d{6}$/.test(A.code.trim())) { A.error = 'Enter the 6-digit code.'; return route(); }
+  if (st === 3 && A.password.length < 6) { A.error = 'Password must be at least 6 characters.'; return route(); }
+  A.busy = true; A.error = ''; route();
+  try {
+    if (st === 1) {
+      const r = await authCall({ action: 'reset_start', email, first_name: A.first.trim() });
+      A.question = r.question; A.challenge = r.challenge; A.answer = ''; A.step = 2;
+    } else if (st === 2) {
+      try {
+        const r = await authCall({ action: 'reset_challenge', challenge: A.challenge, answer: A.answer.trim() });
+        A.code = r.code; A.step = 3;
+      } catch (e) {
+        A.error = e.message; A.answer = '';
+        try { const q = await authCall({ action: 'reset_start', email, first_name: A.first.trim() }); A.question = q.question; A.challenge = q.challenge; } catch (_) { /* keep the old question */ }
+      }
+    } else {
+      await authCall({ action: 'reset_password', email, code: A.code.trim(), new_password: A.password });
+      A.mode = 'in'; A.step = 1; A.code = ''; A.password = ''; A.info = 'Password changed. Sign in with your new password.';
+    }
+  } catch (e) { A.error = e.message; }
+  A.busy = false; route();
+}
+
 async function authSubmit() {
   if (A.busy) return;
   const up = A.mode === 'up', rs = A.mode === 'reset';
   const email = A.email.trim().toLowerCase();
   if (up && A.first.trim().length < 2) { A.error = 'Enter your first name (at least 2 letters).'; return route(); }
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { A.error = 'Enter a valid email address.'; return route(); }
+  if (rs) return resetStep(email);
   if (up ? A.password.length < 6 : !A.password) { A.error = up ? 'Password must be at least 6 characters.' : 'Enter your password.'; return route(); }
-  if (rs && !/^\d{6}$/.test(A.code.trim())) { A.error = 'Enter the 6-digit code from the admin.'; return route(); }
-  if (rs && A.password.length < 6) { A.error = 'Password must be at least 6 characters.'; return route(); }
   A.busy = true; A.error = ''; route();
-  if (rs) {
-    try {
-      await authCall({ action: 'reset_password', email, code: A.code.trim(), new_password: A.password });
-      A.mode = 'in'; A.code = ''; A.password = ''; A.busy = false; A.info = 'Password changed. Sign in with your new password.';
-    } catch (e) { A.busy = false; A.error = e.message; }
-    return route();
-  }
   try {
     const r = await authCall(up
       ? { action: 'signup', email, password: A.password, first_name: A.first.trim(), last_name: A.last.trim() }
@@ -140,7 +161,8 @@ async function authSubmit() {
 }
 
 const AUTH_ACTIONS = {
-  authMode: (el) => { A.mode = el.dataset.v === 'up' ? 'up' : el.dataset.v === 'reset' ? 'reset' : 'in'; A.error = ''; A.info = ''; A.password = ''; route(); },
+  authMode: (el) => { A.mode = el.dataset.v === 'up' ? 'up' : el.dataset.v === 'reset' ? 'reset' : 'in'; A.step = 1; A.error = ''; A.info = ''; A.password = ''; route(); },
+  authCode: () => { A.step = 3; A.code = ''; A.error = ''; route(); },
   authOut: () => { if (confirm('Sign out of PastQ on this device?')) PQAuth.signOut(); },
 };
 

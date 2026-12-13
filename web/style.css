@@ -143,3 +143,5 @@ input.text[type=search] { margin: .2rem 0 .6rem; }
 .brand h1 { margin: 0; font-size: 2.3rem; letter-spacing: .04em; line-height: 1; }
 .brand .bl { font-weight: 300; }
 .brand .bq { font-weight: 800; color: #4FBF86; }
+
+.auth .qbig { font-size: 1.4rem; margin: 1rem 0 .4rem; }
