@@ -17,7 +17,7 @@ body {
   font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
-#app { max-width: 720px; margin: 0 auto; min-height: 100vh; display: flex; flex-direction: column; }
+#app { max-width: 720px; margin: 0 auto; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
 .boot { text-align: center; color: var(--muted); margin-top: 40vh; }
 h1 { font-size: 1.6rem; margin: 0 0 .25rem; }
 h2 { font-size: 1.15rem; margin: 1.2rem 0 .5rem; }
@@ -88,7 +88,7 @@ input[type=number] { width: 5.5rem; }
 .score .big { font-size: 3rem; font-weight: 800; line-height: 1.1; color: var(--brand); }
 
 .modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,.5); display: flex; align-items: flex-end; justify-content: center; z-index: 20; }
-.modal { background: var(--bg); width: 100%; max-width: 720px; max-height: 85vh; overflow: auto; border-radius: 18px 18px 0 0; padding: 1rem 1rem calc(1rem + env(safe-area-inset-bottom)); }
+.modal { background: var(--bg); width: 100%; max-width: 720px; max-height: 85vh; max-height: 85dvh; overflow: auto; border-radius: 18px 18px 0 0; padding: 1rem 1rem calc(1rem + env(safe-area-inset-bottom)); }
 @media (min-width: 720px) { .modal-bg { align-items: center; } .modal { border-radius: 18px; } }
 .subjlist { display: grid; gap: .5rem; grid-template-columns: 1fr 1fr; }
 @media (max-width: 380px) { .subjlist { grid-template-columns: 1fr; } }
